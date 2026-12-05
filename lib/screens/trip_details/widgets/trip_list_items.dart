@@ -141,35 +141,55 @@ class NoBillChip extends StatelessWidget {
   }
 }
 
-/// Green "Bill" chip (with a count when there are several).
-class BillAttachedChip extends StatelessWidget {
+/// Muted "bill attached" mark: one photo tile, or for several bills a small
+/// stack of tiles fanned out around the stack's bottom-middle point.
+class BillAttachedIcon extends StatelessWidget {
   final int count;
-  const BillAttachedChip({super.key, required this.count});
+  const BillAttachedIcon({super.key, required this.count});
+
+  static const double _w = 15;
+  static const double _h = 18;
 
   @override
   Widget build(BuildContext context) {
-    final green = tripStatusColor(context, 'Settled');
+    final muted = AppDesign.textTertiaryOf(context);
+    final fill = AppDesign.surfaceElevatedOf(context);
+
+    Widget tile() => Container(
+          width: _w,
+          height: _h,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: muted, width: 1.4),
+          ),
+          alignment: Alignment.bottomCenter,
+          child: Icon(Icons.landscape_rounded, size: 11, color: muted),
+        );
+
+    // Back tiles first, front (upright) tile last.
+    final angles = count <= 1
+        ? const [0.0]
+        : count == 2
+            ? const [-0.30, 0.0]
+            : const [-0.36, 0.36, 0.0];
+
     return Semantics(
       label: count == 1 ? 'Bill attached' : '$count bills attached',
       excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: green.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+      child: SizedBox(
+        width: 26,
+        height: _h + 2,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
           children: [
-            Icon(Icons.attach_file, size: 14, color: green),
-            const Gap(2),
-            Text(
-              count == 1 ? 'Bill' : '$count bills',
-              style: AppTextStyles.captionOf(context).copyWith(
-                color: green,
-                fontWeight: FontWeight.w600,
+            for (final a in angles)
+              Transform.rotate(
+                angle: a,
+                alignment: Alignment.bottomCenter,
+                child: tile(),
               ),
-            ),
           ],
         ),
       ),
@@ -275,7 +295,7 @@ class ExpenseListItemWidget extends StatelessWidget {
                 ),
                 const Gap(4),
                 hasBill
-                    ? BillAttachedChip(count: expense.billPaths.length)
+                    ? BillAttachedIcon(count: expense.billPaths.length)
                     : const NoBillChip(),
               ],
             ),

@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Wed, 2 Dec'), findsOneWidget);
     expect(find.text('₹1,250'), findsNothing); // no day totals
     expect(find.byType(NoBillChip), findsOneWidget);
-    expect(find.byType(BillAttachedChip), findsNWidgets(2));
+    expect(find.byType(BillAttachedIcon), findsNWidgets(2));
     // Location and remark are separate lines.
     expect(find.text('Client lunch'), findsOneWidget);
     expect(find.text('Delhi'), findsNWidgets(3));
