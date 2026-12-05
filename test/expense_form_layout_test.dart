@@ -98,7 +98,7 @@ void main() {
     await _pumpForm(tester);
     await tester.enterText(find.byType(TextFormField).first, '250');
     await tester.pumpAndSettle();
-    expect(find.text('₹250.00'), findsOneWidget); // Indian-format helper
+    expect(find.text('₹250.00'), findsNothing); // amount is not repeated below
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     expect(find.text('Discard changes?'), findsOneWidget);

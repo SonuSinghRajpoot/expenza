@@ -93,12 +93,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   bool _isMultiDay = false;
   bool get _showEndDate => _isMultiDay || _selectedHead == 'Accommodation';
 
-  static final NumberFormat _inrFormat = NumberFormat.currency(
-    locale: 'en_IN',
-    symbol: '₹',
-    decimalDigits: 2,
-  );
-
   /// The amount field gets the keyboard straight away for a new manual
   /// expense; AI-scanned and edited expenses already have one.
   bool get _autofocusAmount =>
@@ -843,9 +837,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     return true;
   }
 
-  /// Large amount at the top, with the value shown in Indian format.
+  /// Large amount at the top.
   Widget _buildAmountField() {
-    final amount = double.tryParse(_amountController.text.trim());
     final bigStyle = AppTextStyles.headline1Of(context).copyWith(
       fontSize: 32,
       fontWeight: FontWeight.w700,
@@ -858,14 +851,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         prefixText: '₹ ',
         prefixStyle: bigStyle,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        helperText: amount != null && amount > 0
-            ? _inrFormat.format(amount)
-            : 'Total paid, after any discounts',
+        hintText: '0.00',
+        hintStyle: bigStyle.copyWith(color: AppDesign.textTertiaryOf(context)),
       ),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.done,
       inputFormatters: [_amountFormatter],
-      onChanged: (_) => setState(() {}), // refresh the formatted helper
       validator: (val) {
         final text = val?.trim() ?? '';
         if (text.isEmpty) return 'Required';
@@ -877,12 +868,61 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     );
   }
 
-  /// Head and sub-head as chips with their icons; all options visible.
+  final GlobalKey _selectedHeadChipKey = GlobalKey();
+  final GlobalKey _selectedSubChipKey = GlobalKey();
+  String? _scrolledToHead;
+  String? _scrolledToSub;
+
+  /// Brings the selected chips into view (e.g. after AI picks Subscription,
+  /// which is at the end of the row). Runs only when the selection changes.
+  void _keepSelectedChipsVisible() {
+    if (_scrolledToHead == _selectedHead && _scrolledToSub == _selectedSubHead) return;
+    _scrolledToHead = _selectedHead;
+    _scrolledToSub = _selectedSubHead;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final key in [_selectedHeadChipKey, _selectedSubChipKey]) {
+        final ctx = key.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      }
+    });
+  }
+
+  /// A single row of chips that scrolls sideways, with a soft fade at the
+  /// right edge to show there are more.
+  Widget _chipRow(List<Widget> chips) {
+    return ShaderMask(
+      shaderCallback: (rect) => const LinearGradient(
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0, 0.92, 1],
+      ).createShader(rect),
+      blendMode: BlendMode.dstIn,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(right: 24),
+        child: Row(
+          children: [
+            for (final c in chips) Padding(padding: const EdgeInsets.only(right: 8), child: c),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Head and sub-head as chips with their icons, one compact row each.
   Widget _buildCategorySection() {
+    _keepSelectedChipsVisible();
     final subHeads = ExpenseConstants.subHeads[_selectedHead] ?? const <String>[];
     final primary = Theme.of(context).colorScheme.primary;
 
     Widget chip({
+      Key? key,
       required String label,
       required IconData icon,
       required bool selected,
@@ -892,7 +932,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       // blends into the chip background.
       final onPrimary = Theme.of(context).colorScheme.onPrimary;
       return ChoiceChip(
-        avatar: Icon(icon, size: 18, color: selected ? onPrimary : null),
+        key: key,
+        visualDensity: VisualDensity.compact,
+        labelPadding: const EdgeInsets.only(left: 2, right: 6),
+        avatar: Icon(icon, size: 16, color: selected ? onPrimary : null),
         label: Text(label),
         labelStyle: selected
             ? TextStyle(color: onPrimary, fontWeight: FontWeight.w600)
@@ -911,12 +954,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       builder: (state) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
+          _chipRow([
               for (final head in ExpenseConstants.heads)
                 chip(
+                  key: head == _selectedHead ? _selectedHeadChipKey : null,
                   label: head,
                   icon: getExpenseIcon(head, null),
                   selected: head == _selectedHead,
@@ -924,18 +965,15 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                     if (head != _selectedHead) _selectHead(head);
                   },
                 ),
-            ],
-          ),
+          ]),
           if (subHeads.isNotEmpty) ...[
-            const Gap(16),
+            const Gap(12),
             Text('Sub-head', style: AppTextStyles.captionOf(context)),
-            const Gap(8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
+            const Gap(6),
+            _chipRow([
                 for (final sub in subHeads)
                   chip(
+                    key: sub == _selectedSubHead ? _selectedSubChipKey : null,
                     label: sub,
                     icon: getExpenseIcon(_selectedHead, sub),
                     selected: sub == _selectedSubHead,
@@ -945,8 +983,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                       state.validate();
                     },
                   ),
-              ],
-            ),
+            ]),
           ],
           if (state.hasError)
             Padding(
