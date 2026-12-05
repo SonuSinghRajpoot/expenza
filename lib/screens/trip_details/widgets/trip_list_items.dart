@@ -147,8 +147,8 @@ class BillAttachedIcon extends StatelessWidget {
   final int count;
   const BillAttachedIcon({super.key, required this.count});
 
-  static const double _w = 15;
-  static const double _h = 18;
+  static const double _w = 9;
+  static const double _h = 10.8;
 
   @override
   Widget build(BuildContext context) {
@@ -160,11 +160,11 @@ class BillAttachedIcon extends StatelessWidget {
           height: _h,
           decoration: BoxDecoration(
             color: fill,
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(color: muted, width: 1.4),
+            borderRadius: BorderRadius.circular(1.8),
+            border: Border.all(color: muted, width: 1),
           ),
           alignment: Alignment.bottomCenter,
-          child: Icon(Icons.landscape_rounded, size: 11, color: muted),
+          child: Icon(Icons.landscape_rounded, size: 6.6, color: muted),
         );
 
     // Back tiles first, front (upright) tile last.
@@ -178,8 +178,8 @@ class BillAttachedIcon extends StatelessWidget {
       label: count == 1 ? 'Bill attached' : '$count bills attached',
       excludeSemantics: true,
       child: SizedBox(
-        width: 26,
-        height: _h + 2,
+        width: 16,
+        height: _h + 1.2,
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.bottomCenter,
