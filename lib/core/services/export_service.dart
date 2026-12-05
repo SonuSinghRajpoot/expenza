@@ -1488,14 +1488,15 @@ class ExportService {
         : DateTime.now().difference(trip.startDate).inDays + 1;
 
     // Create stylish first page
+    // Summary pages: MultiPage so a long summary table and the distribution
+    // charts continue on the next page instead of being cut off when a trip
+    // has many heads and sub-heads.
     pdf.addPage(
-      pw.Page(
+      pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(40),
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        build: (pw.Context context) => [
               // Title Section with stylish design
               pw.Container(
                 padding: const pw.EdgeInsets.all(20),
@@ -1768,7 +1769,7 @@ class ExportService {
                 pw.SizedBox(height: 20),
               ],
               
-              pw.Expanded(child: pw.SizedBox()),
+              pw.SizedBox(height: 12),
               // Report Generated Timestamp
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(vertical: 12),
@@ -1784,8 +1785,6 @@ class ExportService {
                 ),
               ),
             ],
-          );
-        },
       ),
     );
 
