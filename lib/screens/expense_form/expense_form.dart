@@ -73,6 +73,19 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   /// Unrecognised city names the user explicitly confirmed on save.
   final Set<String> _confirmedUnknownCities = {};
 
+  /// Snapshot of the form right after it opened; back asks before discarding
+  /// anything that differs from it.
+  String? _initialSnapshot;
+  bool _isDirty = false;
+  bool _allowPop = false;
+
+  /// Amount: digits with at most one decimal point and two decimals, so
+  /// values like "1.2.3" can't be typed (they used to crash Save).
+  static final TextInputFormatter _amountFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+    return RegExp(r'^\d*\.?\d{0,2}$').hasMatch(newValue.text) ? newValue : oldValue;
+  });
+
   bool get _showPaxField =>
       _selectedHead == 'Accommodation' ||
       _selectedHead == 'Travel' ||
@@ -144,6 +157,15 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     _cityController.addListener(_onRemarkInputChanged);
     _toCityController.addListener(_onRemarkInputChanged);
     _paxController.addListener(_onRemarkInputChanged);
+    for (final c in [
+      _amountController,
+      _cityController,
+      _toCityController,
+      _notesController,
+      _paxController,
+    ]) {
+      c.addListener(_updateDirty);
+    }
 
     // Ensure default dates are within trip date range
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -160,6 +182,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
           }
         });
       }
+
+      // Baseline for "Discard changes?" (AI results count as changes).
+      _initialSnapshot = _formSnapshot();
+      _updateDirty();
 
       // Check for auto-analyze from sharing
       if (widget.initialData?['autoAnalyze'] == true && _billPaths.isNotEmpty) {
@@ -237,6 +263,59 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   void _onRemarkInputChanged() => _refreshRemark();
+
+  String _formSnapshot() => [
+        _selectedHead,
+        _selectedSubHead ?? '',
+        _startDate.toIso8601String(),
+        _endDate.toIso8601String(),
+        _amountController.text,
+        _cityController.text,
+        _toCityController.text,
+        _paxController.text,
+        _notesController.text,
+        _billPaths.join('|'),
+      ].join('\u0001');
+
+  void _updateDirty() {
+    if (!mounted || _initialSnapshot == null) return;
+    final dirty = _formSnapshot() != _initialSnapshot;
+    if (dirty != _isDirty) setState(() => _isDirty = dirty);
+  }
+
+  /// Back / Close: leave straight away, or ask first if anything changed.
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: Text(
+          widget.expense == null
+              ? 'This expense has not been saved.'
+              : 'Your changes to this expense have not been saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      _allowPop = true;
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _setPax(int value) {
+    final next = value < 1 ? 1 : (value > 999 ? 999 : value);
+    _paxController.text = '$next';
+  }
 
   String _buildRemark() {
     final isTravel = _selectedHead == 'Travel';
@@ -355,6 +434,15 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   @override
   void dispose() {
+    for (final c in [
+      _amountController,
+      _cityController,
+      _toCityController,
+      _notesController,
+      _paxController,
+    ]) {
+      c.removeListener(_updateDirty);
+    }
     _notesController.removeListener(_onNotesChanged);
     _cityController.removeListener(_onRemarkInputChanged);
     _toCityController.removeListener(_onRemarkInputChanged);
@@ -376,9 +464,18 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     );
     final tripCities = trip?.cities ?? [];
 
-    return Scaffold(
+    // Changes made through setState (head, dates, evidence…) are picked up here.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateDirty());
+
+    return PopScope(
+      canPop: _allowPop || !_isDirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
       appBar: AppBar(
+        leading: CloseButton(onPressed: () => Navigator.maybePop(context)),
         title: Text(widget.expense == null ? 'Add Expense' : 'Edit Expense'),
         actions: [
           if (widget.expense != null)
@@ -463,84 +560,29 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   _buildCityDropdown(tripCities, true),
                 ],
                 const Gap(16),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: _showPaxField ? 2 : 1,
-                      child: TextFormField(
-                        controller: _amountController,
-                        decoration: _inputDecoration('Amount', prefix: '₹ '),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ],
-                        validator: (val) =>
-                            val == null || val.isEmpty ? 'Required' : null,
-                      ),
-                    ),
-                    if (_showPaxField) ...[
-                      const Gap(12),
-                      Expanded(
-                        flex: 1,
-                        child: TextFormField(
-                          controller: _paxController,
-                          decoration: _inputDecoration('Pax', prefix: '')
-                              .copyWith(
-                                suffixIcon: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    InkWell(
-                                      onTap: () {
-                                        final current =
-                                            int.tryParse(_paxController.text) ??
-                                            1;
-                                        _paxController.text =
-                                            (current + 1).toString();
-                                        setState(() {});
-                                      },
-                                      child: const Icon(
-                                        Icons.arrow_drop_up,
-                                        size: 20,
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: () {
-                                        final current =
-                                            int.tryParse(_paxController.text) ??
-                                            1;
-                                        if (current > 1) {
-                                          _paxController.text =
-                                              (current - 1).toString();
-                                          setState(() {});
-                                        }
-                                      },
-                                      child: const Icon(
-                                        Icons.arrow_drop_down,
-                                        size: 20,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          validator: (val) {
-                            if (!_showPaxField) return null;
-                            if (val == null || val.isEmpty) return 'Required';
-                            final n = int.tryParse(val);
-                            if (n == null || n < 1) return 'Min 1';
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
+                TextFormField(
+                  controller: _amountController,
+                  decoration: _inputDecoration('Amount', prefix: '₹ '),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  textInputAction: _showPaxField
+                      ? TextInputAction.next
+                      : TextInputAction.done,
+                  inputFormatters: [_amountFormatter],
+                  validator: (val) {
+                    final text = val?.trim() ?? '';
+                    if (text.isEmpty) return 'Required';
+                    final amount = double.tryParse(text);
+                    if (amount == null) return 'Enter a valid amount';
+                    if (amount <= 0) return 'Amount must be more than 0';
+                    return null;
+                  },
                 ),
+                if (_showPaxField) ...[
+                  const Gap(16),
+                  _buildPaxStepper(),
+                ],
                 const Gap(16),
                 TextFormField(
                   controller: _notesController,
@@ -550,6 +592,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                         : null,
                   ),
                   maxLines: 2,
+                  textInputAction: TextInputAction.done,
                 ),
                 const Gap(16),
                 _buildSectionHeader('Evidence'),
@@ -561,49 +604,69 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         ),
       ),
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: AppDesign.surfaceElevatedOf(context),
           border: Border(top: BorderSide(color: AppDesign.borderOf(context))),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 50,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: AppDesign.borderOf(context)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-                    ),
+        // Stay above the gesture bar / navigation buttons (edge-to-edge).
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                onPressed: _saveExpense,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
                   ),
-                  child: const Text('Cancel'),
+                ),
+                child: const Text(
+                  'Save Expense',
+                  style: TextStyle(fontSize: 16),
                 ),
               ),
             ),
-            const Gap(16),
-            Expanded(
-              child: SizedBox(
-                height: 50,
-                child: FilledButton(
-                  onPressed: _saveExpense,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-                    ),
-                  ),
-                  child: const Text(
-                    'Save Expense',
-                    style: TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
+    ),
+    );
+  }
+
+  /// Pax with full-size − / + buttons (48 dp); the number can also be typed.
+  Widget _buildPaxStepper() {
+    final pax = int.tryParse(_paxController.text) ?? 1;
+    return TextFormField(
+      controller: _paxController,
+      textAlign: TextAlign.center,
+      keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.next,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(3),
+      ],
+      decoration: _inputDecoration('Pax (number of people)').copyWith(
+        prefixIcon: IconButton(
+          tooltip: 'One person fewer',
+          icon: const Icon(Icons.remove),
+          onPressed: pax > 1 ? () => setState(() => _setPax(pax - 1)) : null,
+        ),
+        suffixIcon: IconButton(
+          tooltip: 'One person more',
+          icon: const Icon(Icons.add),
+          onPressed: pax < 999 ? () => setState(() => _setPax(pax + 1)) : null,
+        ),
+      ),
+      onChanged: (_) => setState(() {}), // refresh the − / + enabled state
+      validator: (val) {
+        if (!_showPaxField) return null;
+        final n = int.tryParse(val ?? '');
+        if (n == null || n < 1) return 'At least 1';
+        return null;
+      },
     );
   }
 
@@ -625,10 +688,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   Widget _buildCityDropdown(List<String> cities, bool isFrom) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    // Full width: screen horizontal padding 12*2=24
-    final dropdownWidth = screenWidth - (AppDesign.screenHorizontalPadding * 2);
-
     // Trip cities first, then every recognised Indian city for search.
     final entries = <String>[...cities];
     final seen = cities.map((c) => c.toLowerCase()).toSet();
@@ -653,7 +712,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       },
       builder: (state) {
         return DropdownMenu<String>(
-          width: dropdownWidth,
+          // Fill the available width (works in landscape, on foldables and
+          // with large text) instead of a width computed from the screen.
+          expandedInsets: EdgeInsets.zero,
           controller: controller,
           helperText: hint != null && controller.text.trim().isEmpty
               ? 'AI read "$hint" – not a recognised city. Please pick one.'
@@ -789,17 +850,13 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     required ValueChanged<String?> onChanged,
     String? Function(String?)? validator,
   }) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    // Match Notes and other full-width fields: screen horizontal padding 12*2
-    final dropdownWidth = screenWidth - (AppDesign.screenHorizontalPadding * 2);
-
     return FormField<String>(
       key: key,
       initialValue: value,
       validator: validator,
       builder: (state) {
         return DropdownMenu<String>(
-          width: dropdownWidth,
+          expandedInsets: EdgeInsets.zero,
           initialSelection: value,
           errorText: state.errorText,
           label: Text(label),
@@ -1082,6 +1139,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             .read(expensesProvider(widget.tripId).notifier)
             .deleteExpense(widget.expense!.id!);
         if (mounted) {
+          _allowPop = true;
           Navigator.pop(context); // Close form
         }
       } catch (e) {
@@ -1195,7 +1253,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         pax: _showPaxField
             ? (int.tryParse(_paxController.text) ?? 1)
             : null,
-        amount: double.parse(_amountController.text),
+        amount: double.tryParse(_amountController.text.trim()) ?? 0,
         billPaths: persistentBillPaths,
         notes: _notesController.text,
         createdAt: widget.expense?.createdAt ?? DateTime.now(),
@@ -1328,6 +1386,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         });
 
         if (mounted) {
+          _allowPop = true;
           Navigator.pop(context, expense);
         }
       } catch (e) {
@@ -1400,7 +1459,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       ),
       child: Stack(
         children: [
-          GestureDetector(
+          Semantics(
+            button: true,
+            label: 'Bill ${isPdf ? 'PDF' : 'image'} ${index + 1} of ${_billPaths.length}. Tap to view',
+            excludeSemantics: true,
+            child: GestureDetector(
             onTap: () => _viewFullImage(path, index),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -1450,18 +1513,34 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                         ),
             ),
           ),
+          ),
+          // 48 dp touch area around the small red badge.
           Positioned(
-            top: 4,
-            right: 4,
-            child: GestureDetector(
-              onTap: () => setState(() => _billPaths.removeAt(index)),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: const BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              label: 'Remove bill ${index + 1} of ${_billPaths.length}',
+              excludeSemantics: true,
+              child: InkResponse(
+                onTap: () => setState(() => _billPaths.removeAt(index)),
+                radius: 24,
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: Container(
+                      margin: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close, size: 14, color: Colors.white),
+                    ),
+                  ),
                 ),
-                child: const Icon(Icons.close, size: 14, color: Colors.white),
               ),
             ),
           ),
@@ -1572,7 +1651,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   Widget _buildAddMoreEvidence() {
     final primaryColor = Theme.of(context).colorScheme.primary;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: 'Add more evidence',
+      excludeSemantics: true,
+      child: GestureDetector(
       onTap: () => _pickImage(context),
       child: Container(
         width: 100,
@@ -1584,6 +1667,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         ),
         child: Icon(Icons.add_a_photo_outlined, color: primaryColor),
       ),
+    ),
     );
   }
 

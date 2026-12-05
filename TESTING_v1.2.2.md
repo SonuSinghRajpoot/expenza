@@ -123,3 +123,19 @@ Test with **Expenza Debug** (labelled 1.2.3). A 7-page test PDF is in **Download
 | J14 | **Sleeping app:** use Expenza Debug, go Home, then leave it unused for a while or open many other apps so Android puts it to sleep. Then share a PDF to it. | The share sheet appears on the **first** share, every time. | [ ] |
 | J16 | Open a trip → tap **Add Expense**. | A bottom sheet with only **AI-Scan Receipt** and **Manual Entry** (no "Add to Existing Expense"). **Manual Entry** opens the Add Expense form; **AI-Scan Receipt** asks for Camera / Gallery / PDF as before. | [ ] |
 | J15 | With **App Lock** on, share while the app is asleep. | Unlock first, then the share sheet appears. | [ ] |
+
+## K. Expense form improvements
+Open a trip → **Add Expense** → **Manual Entry** (and also edit an existing expense).
+
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| K1 | Look at the bottom of the form, with gesture navigation and with 3-button navigation. | The **Save Expense** button sits fully above the system navigation bar, never behind it. | [ ] |
+| K2 | Look at the bottom bar and the top-left corner. | One full-width **Save Expense** button (no Cancel); a **✕** close button at the top left. | [ ] |
+| K3 | Open the form and press Back / ✕ without changing anything. | The form closes immediately. | [ ] |
+| K4 | Change any field (amount, head, date, notes, add a photo), then press Back, swipe back or tap ✕. | **"Discard changes?"**: **Keep editing** stays; **Discard** closes without saving. | [ ] |
+| K5 | Save or delete an expense. | Closes normally, with no discard prompt. | [ ] |
+| K6 | Choose Travel, Food or Accommodation. | **Pax** is its own row with big **−** and **+** buttons; − is disabled at 1; you can also type a number. | [ ] |
+| K7 | In Amount try typing `1.2.3` or `10.555`. | Only one decimal point and two decimals are accepted (e.g. `10.55`). Save with `0` → "Amount must be more than 0". | [ ] |
+| K8 | Tap Amount and use the keyboard's **Next** key. | It moves to Pax (when shown), then Notes; Notes shows **Done**. | [ ] |
+| K9 | Rotate the phone to landscape (or use large text). | Head, Sub Head and City fields fill the width, and their menus line up with the fields. | [ ] |
+| K10 | Turn on **TalkBack** and touch a bill thumbnail and its red ✕. | It reads "Bill image 1 of 2. Tap to view" and "Remove bill 1 of 2". The ✕ is easy to hit. | [ ] |
