@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,12 +13,10 @@ import 'widgets/sharing_listener.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Outfit ships inside the app (assets/google_fonts), so text looks the
-  // same offline and on first launch; never download fonts at runtime.
-  GoogleFonts.config.allowRuntimeFetching = false;
+  // Roboto Flex ships inside the app (assets/fonts); show its licence.
   LicenseRegistry.addLicense(() async* {
-    final license = await rootBundle.loadString('assets/google_fonts/OFL.txt');
-    yield LicenseEntryWithLineBreaks(['google_fonts'], license);
+    final license = await rootBundle.loadString('assets/fonts/OFL-RobotoFlex.txt');
+    yield LicenseEntryWithLineBreaks(['Roboto Flex'], license);
   });
 
   // Modern Android Edge-to-Edge System UI mode

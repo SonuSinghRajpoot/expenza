@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_design.dart';
+import 'app_text_styles.dart';
 
 /// AppTheme defines modern Material 3 theme configurations for both
 /// Light and Dark modes conforming to Android edge-to-edge guidelines.
@@ -45,12 +45,14 @@ class AppTheme {
       surfaceTintColor: Colors.transparent,
       elevation: 3,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      titleTextStyle: GoogleFonts.outfit(
+      titleTextStyle: TextStyle(
+        fontFamily: AppTextStyles.fontFamily,
         fontSize: 22,
         fontWeight: FontWeight.w500,
         color: scheme.onSurface,
       ),
-      contentTextStyle: GoogleFonts.outfit(
+      contentTextStyle: TextStyle(
+        fontFamily: AppTextStyles.fontFamily,
         fontSize: 14,
         height: 1.43,
         color: scheme.onSurfaceVariant,
@@ -82,7 +84,8 @@ class AppTheme {
     return SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.inverseSurface,
-      contentTextStyle: GoogleFonts.outfit(
+      contentTextStyle: TextStyle(
+        fontFamily: AppTextStyles.fontFamily,
         color: scheme.onInverseSurface,
         fontSize: 14,
       ),
@@ -135,7 +138,9 @@ class AppTheme {
       dialogTheme: _dialogTheme(colorScheme),
       bottomSheetTheme: _bottomSheetTheme(colorScheme),
       snackBarTheme: _snackBarTheme(colorScheme),
-      textTheme: GoogleFonts.outfitTextTheme().apply(
+      fontFamily: AppTextStyles.fontFamily,
+      textTheme: ThemeData.light().textTheme.apply(
+        fontFamily: AppTextStyles.fontFamily,
         bodyColor: AppDesign.textPrimary,
         displayColor: AppDesign.textPrimary,
       ),
@@ -228,7 +233,9 @@ class AppTheme {
       dialogTheme: _dialogTheme(colorScheme),
       bottomSheetTheme: _bottomSheetTheme(colorScheme),
       snackBarTheme: _snackBarTheme(colorScheme),
-      textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme).apply(
+      fontFamily: AppTextStyles.fontFamily,
+      textTheme: ThemeData.dark().textTheme.apply(
+        fontFamily: AppTextStyles.fontFamily,
         bodyColor: AppDesign.darkTextPrimary,
         displayColor: AppDesign.darkTextPrimary,
       ),

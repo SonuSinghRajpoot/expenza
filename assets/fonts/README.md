@@ -1,27 +1,20 @@
-# Font Files Required
+# Fonts
 
-To properly display the rupee symbol (₹) in PDF exports, please download and place the following Roboto font files in this directory:
+Expenza uses **Roboto Flex** as its only font: on every screen and in the PDF
+reports (it includes the rupee sign ₹). The files are bundled in the app, so
+no font is ever downloaded.
 
-1. **Roboto-Regular.ttf** - Regular weight font
-2. **Roboto-Bold.ttf** - Bold weight font
+| File | Weight |
+|---|---|
+| RobotoFlex-Regular.ttf | 400 |
+| RobotoFlex-Medium.ttf | 500 |
+| RobotoFlex-SemiBold.ttf | 600 |
+| RobotoFlex-Bold.ttf | 700 |
 
-## Download Links
+They are static instances cut from the official variable font
+`RobotoFlex[GRAD,opsz,slnt,wdth,wght].ttf` in
+https://github.com/google/fonts/tree/main/ofl/robotoflex with fontTools
+(`instancer`, wght = 400/500/600/700, wdth 100, opsz 14, slnt 0, GRAD 0).
 
-You can download these fonts from:
-- Google Fonts: https://fonts.google.com/specimen/Roboto
-- Direct download: https://github.com/google/fonts/tree/main/apache/roboto
-
-Or use these direct links:
-- Roboto Regular: https://github.com/google/fonts/raw/main/apache/roboto/Roboto-Regular.ttf
-- Roboto Bold: https://github.com/google/fonts/raw/main/apache/roboto/Roboto-Bold.ttf
-
-## Instructions
-
-1. Download both font files
-2. Place them in this `assets/fonts/` directory
-3. Run `flutter pub get` to ensure assets are registered
-4. The PDF export will automatically use these fonts to display the rupee symbol correctly
-
-## Note
-
-If the font files are not found, the PDF will fall back to default fonts and may display "Rs." instead of "₹" for currency amounts.
+Licence: SIL Open Font License 1.1, see `OFL-RobotoFlex.txt` (also shown on
+the app's licences page).

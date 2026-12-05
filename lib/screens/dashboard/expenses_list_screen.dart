@@ -54,7 +54,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         controller: _scroll,
         slivers: [
           SliverAppBar.large(
-            // Outfit at the default regular weight looks thin this large.
+            // Semi-bold: the default regular weight looks thin this large.
             title: const Text(
               'My trips',
               style: TextStyle(fontWeight: FontWeight.w600),
