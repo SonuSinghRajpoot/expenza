@@ -99,3 +99,26 @@ In the Android share sheet, always pick **Expenza Debug**.
 
 ---
 Report any failure with its **ID** (e.g. "B3 failed"), what you shared or scanned, and a screenshot.
+
+---
+
+## J. Next version: share sheet, PDF page limit, reliable sharing
+Test with **Expenza Debug** (labelled 1.2.3). A 7-page test PDF is in **Download/expenza_test_7pages.pdf** on the phone.
+
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| J1 | Share any file to Expenza Debug. | A **bottom sheet** opens with exactly three options: **AI-Scan Receipt**, **Add to Existing Expense**, **Manual Entry**. If you have several active trips, a "Choose a trip" sheet comes first. | [ ] |
+| J2 | Share a photo → **Manual Entry**. | The Add Expense screen opens with the photo under Evidence and no AI analysis. | [ ] |
+| J3 | Share a 1–3 page PDF → **Manual Entry**. | Each page is added as an **image** (no PDF tile). | [ ] |
+| J4 | Share a PDF → **AI-Scan Receipt**. | Pages are converted, the form opens and is filled in by AI. | [ ] |
+| J5 | Share a photo or PDF → **Add to Existing Expense** → pick an expense. | "Added N images to …" appears; tap **Open**: the new images are in that expense's Evidence. | [ ] |
+| J6 | **Add to Existing Expense** in a trip with no expenses. | The sheet says the trip has no expenses yet; nothing is changed. | [ ] |
+| J7 | Turn on airplane mode, then share. | AI-Scan Receipt is greyed out with "You're offline"; the other two options work. | [ ] |
+| J8 | Share **expenza_test_7pages.pdf** (7 pages; default limit 5). | **"Large PDF"** warning: the file has 7 pages, explains the limit, offers **Cancel upload** and **Continue anyway (7 pages)**. | [ ] |
+| J9 | In J8 tap **Cancel upload**. | Nothing is added; no form opens. | [ ] |
+| J10 | In J8 tap **Continue anyway**. | A progress dialog counts "Page 1 of 7"…; all 7 pages are added as images. **Cancel** during conversion stops it and adds nothing. | [ ] |
+| J11 | Profile → **PDF Attachments → Max pages per PDF**: set to 10. Share the 7-page PDF again. | No warning; all 7 pages are added. The value stays after closing the app. Range is 1–50. | [ ] |
+| J12 | In an expense form: Evidence → **Upload PDF Document** → pick the 7-page PDF (limit back at 5). | The same Large PDF warning and page-by-page conversion as when sharing. | [ ] |
+| J13 | Trip → **AI Scan** → Upload PDF Document with the 7-page PDF. | The same warning; Cancel returns without scanning. | [ ] |
+| J14 | **Sleeping app:** use Expenza Debug, go Home, then leave it unused for a while or open many other apps so Android puts it to sleep. Then share a PDF to it. | The share sheet appears on the **first** share, every time. | [ ] |
+| J15 | With **App Lock** on, share while the app is asleep. | Unlock first, then the share sheet appears. | [ ] |

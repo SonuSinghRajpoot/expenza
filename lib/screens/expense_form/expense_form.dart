@@ -20,6 +20,7 @@ import '../../core/services/error_handler.dart';
 import '../../core/utils/permission_utils.dart';
 import '../../core/utils/indian_city_resolver.dart';
 import '../../core/utils/remark_builder.dart';
+import '../../core/services/pdf_import.dart';
 import 'widgets/image_viewer_dialog.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
@@ -1636,8 +1637,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 final granted = await PermissionUtils.requestStorageForFiles(context);
                 if (!granted || !ctx.mounted) return;
                 Navigator.pop(ctx);
-                final paths = await ImageUtils.pickPdfAndConvert();
-                if (paths.isNotEmpty && mounted) {
+                final pdfPath = await ImageUtils.pickPdfFile();
+                if (pdfPath == null || !mounted) return;
+                // Each page becomes an image; large PDFs ask first (page limit).
+                final paths = await PdfImport.toImages(this.context, [pdfPath]);
+                if (paths != null && paths.isNotEmpty && mounted) {
                   setState(() => _billPaths.addAll(paths));
                 }
               },

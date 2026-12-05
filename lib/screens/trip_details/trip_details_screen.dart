@@ -32,6 +32,7 @@ import '../../core/services/error_handler.dart';
 import '../../core/utils/permission_utils.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/trip_list_items.dart';
+import '../../core/services/pdf_import.dart';
 
 class TripDetailsScreen extends ConsumerStatefulWidget {
   final Trip trip;
@@ -1572,8 +1573,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                   onTap: () async {
                     final granted = await PermissionUtils.requestStorageForFiles(parentContext);
                     if (!granted || !parentContext.mounted) return;
-                    final paths = await ImageUtils.pickPdfAndConvert();
-                    if (ctx.mounted) Navigator.pop(ctx, paths);
+                    final pdfPath = await ImageUtils.pickPdfFile();
+                    if (pdfPath == null || !parentContext.mounted) return;
+                    // Each page becomes an image; large PDFs ask first (page limit).
+                    final paths = await PdfImport.toImages(parentContext, [pdfPath]);
+                    if (ctx.mounted) Navigator.pop(ctx, paths ?? const <String>[]);
                   },
                 ),
                 const Gap(20),

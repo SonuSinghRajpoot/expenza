@@ -21,6 +21,7 @@ import '../../core/services/error_handler.dart';
 import '../../core/constants/build_info.dart';
 import '../../core/services/biometric_service.dart';
 import '../../widgets/app_update_dialog.dart';
+import '../../core/services/app_settings.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -31,6 +32,23 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _checkingForUpdate = false;
+  int? _maxPdfPages;
+
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.getMaxPdfPages().then((value) {
+      if (mounted) setState(() => _maxPdfPages = value);
+    });
+  }
+
+  Future<void> _changeMaxPdfPages(int delta) async {
+    final current = _maxPdfPages ?? AppSettings.defaultMaxPdfPages;
+    final next = AppSettings.clampMaxPdfPages(current + delta);
+    if (next == current) return;
+    setState(() => _maxPdfPages = next);
+    await AppSettings.setMaxPdfPages(next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +229,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 _buildGeminiSection(context),
                 const Gap(24),
                 _buildAccountBackupSection(context),
+                const Gap(24),
+                _buildPdfSettingsSection(context),
                 const Gap(24),
                 _buildAppUpdateSection(context),
                 const Gap(24),
@@ -419,6 +439,87 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     );
                   }
                 },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPdfSettingsSection(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final value = _maxPdfPages ?? AppSettings.defaultMaxPdfPages;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            'PDF ATTACHMENTS',
+            style: AppTextStyles.captionOf(context).copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+        Container(
+          decoration: AppDesign.cardDecoration(
+            context: context,
+            borderRadius: AppDesign.itemBorderRadius,
+          ),
+          padding: const EdgeInsets.all(AppDesign.cardInternalPadding),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius),
+                ),
+                child: Icon(Icons.picture_as_pdf_outlined, size: 20, color: primary),
+              ),
+              const Gap(12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Max pages per PDF',
+                      style: AppTextStyles.bodyMediumOf(context).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Larger PDFs ask before adding every page as an image',
+                      style: AppTextStyles.captionOf(context),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Fewer pages',
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: value > AppSettings.minMaxPdfPages
+                    ? () => _changeMaxPdfPages(-1)
+                    : null,
+              ),
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '$value',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyLargeOf(context).copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'More pages',
+                icon: const Icon(Icons.add_circle_outline),
+                onPressed: value < AppSettings.maxMaxPdfPages
+                    ? () => _changeMaxPdfPages(1)
+                    : null,
               ),
             ],
           ),

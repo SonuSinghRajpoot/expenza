@@ -1,21 +1,20 @@
 import 'dart:async';
 
-import 'package:intl/intl.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/foundation.dart';
-import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import '../models/trip.dart';
+import '../providers/connectivity_provider.dart';
+import '../providers/gemini_provider.dart';
 import '../providers/trip_provider.dart';
 import '../screens/expense_form/expense_form.dart';
-import '../screens/expense_form/add_expense_options_dialog.dart';
-import '../core/constants/expense_constants.dart';
 import '../core/services/biometric_service.dart';
+import '../core/services/pdf_import.dart';
+import '../core/services/share_intake_service.dart';
 import '../core/services/share_session.dart';
-import '../core/theme/app_design.dart';
-import '../core/utils/image_utils.dart';
 import '../core/utils/permission_utils.dart';
+import 'share_sheets.dart';
 
 class SharingListener extends ConsumerStatefulWidget {
   final Widget child;
@@ -26,18 +25,12 @@ class SharingListener extends ConsumerStatefulWidget {
   ConsumerState<SharingListener> createState() => _SharingListenerState();
 }
 
-class _SharingListenerState extends ConsumerState<SharingListener> {
-  /// The same intent can be reported twice in quick succession (initial media
-  /// plus stream on some devices). Identical shares inside this window are dropped.
-  static const Duration _duplicateShareWindow = Duration(seconds: 3);
+class _SharingListenerState extends ConsumerState<SharingListener>
+    with WidgetsBindingObserver {
+  List<SharedFile>? _pendingSharedFiles;
 
-  StreamSubscription? _intentDataStreamSubscription;
-  List<SharedMediaFile>? _pendingSharedFiles;
-
-  /// Shares are processed strictly one after another so dialogs never stack.
+  /// Shares are processed strictly one after another so sheets never stack.
   Future<void> _shareQueue = Future.value();
-  String? _lastShareSignature;
-  DateTime? _lastShareAt;
 
   bool _initialShareChecked = false;
   bool _launchedWithShare = false;
@@ -46,40 +39,17 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
-    if (kIsWeb) {
+    if (ShareIntakeService.isSupported) {
+      // Android nudges us when a share arrives while the app is running...
+      ShareIntakeService.listen(_collectShare);
+      // ...and we also collect at startup and on every resume (see
+      // didChangeAppLifecycleState), so a share is never missed.
+      _collectShare(initial: true);
+    } else {
       _initialShareChecked = true;
       ShareSession.markInitialShareChecked(launchedWithShare: false);
-    } else {
-      // For sharing files coming from outside the app while the app is in memory
-      _intentDataStreamSubscription = ReceiveSharingIntent.instance
-          .getMediaStream()
-          .listen(
-            _onSharedFiles,
-            onError: (err) {
-              debugPrint('SharingListener: getMediaStream error: $err');
-            },
-          );
-
-      // For sharing files coming from outside the app while the app is closed
-      ReceiveSharingIntent.instance
-          .getInitialMedia()
-          .then((files) {
-            _launchedWithShare = files.isNotEmpty;
-            _onSharedFiles(files);
-            // Mark the launch intent as consumed so it is never reported again.
-            ReceiveSharingIntent.instance.reset();
-          })
-          .catchError((Object e) {
-            debugPrint('SharingListener: getInitialMedia error: $e');
-          })
-          .whenComplete(() {
-            _initialShareChecked = true;
-            ShareSession.markInitialShareChecked(
-              launchedWithShare: _launchedWithShare,
-            );
-            _maybeRequestLaunchPermissions();
-          });
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,8 +59,26 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
 
   @override
   void dispose() {
-    _intentDataStreamSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    ShareIntakeService.stopListening();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _collectShare();
+  }
+
+  /// Takes any share waiting in Android's share inbox.
+  Future<void> _collectShare({bool initial = false}) async {
+    final files = await ShareIntakeService.takePendingShare();
+    if (initial) {
+      _launchedWithShare = files.isNotEmpty;
+      _initialShareChecked = true;
+      ShareSession.markInitialShareChecked(launchedWithShare: _launchedWithShare);
+    }
+    if (files.isNotEmpty) _onSharedFiles(files);
+    if (initial) _maybeRequestLaunchPermissions();
   }
 
   bool get _isLocked =>
@@ -98,7 +86,7 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
 
   /// Launch-time permission prompts are deferred until the app is unlocked and
   /// no share is being handled. A permission dialog pauses the activity, which
-  /// cancels an in-progress biometric prompt and competes with share dialogs.
+  /// cancels an in-progress biometric prompt and competes with share sheets.
   /// When the app was opened through a share we skip them for this session.
   void _maybeRequestLaunchPermissions() {
     if (!mounted || _launchPermissionsRequested) return;
@@ -109,36 +97,23 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
     });
   }
 
-  void _onSharedFiles(List<SharedMediaFile> files) {
-    if (!mounted) return;
-    final validFiles = files.where((f) => f.path.isNotEmpty).toList();
-    if (validFiles.isEmpty) return;
+  void _onSharedFiles(List<SharedFile> files) {
+    if (!mounted || files.isEmpty) return;
 
-    final signature = (validFiles.map((f) => f.path).toList()..sort()).join('|');
-    final now = DateTime.now();
-    if (signature == _lastShareSignature &&
-        _lastShareAt != null &&
-        now.difference(_lastShareAt!) < _duplicateShareWindow) {
-      debugPrint('SharingListener: Ignoring duplicate delivery of the same share.');
-      return;
-    }
-    _lastShareSignature = signature;
-    _lastShareAt = now;
-
-    // If app lock is enabled and session is currently locked, queue files for post-unlock
+    // If app lock is enabled and session is currently locked, hold files until unlock.
     if (_isLocked) {
       debugPrint(
-        'SharingListener: App is locked. Holding ${validFiles.length} shared files until unlock.',
+        'SharingListener: App is locked. Holding ${files.length} shared files until unlock.',
       );
-      _pendingSharedFiles = validFiles;
+      _pendingSharedFiles = files;
       ShareSession.hasPendingShare = true;
       return;
     }
 
-    _enqueueShare(validFiles);
+    _enqueueShare(files);
   }
 
-  void _enqueueShare(List<SharedMediaFile> files) {
+  void _enqueueShare(List<SharedFile> files) {
     ShareSession.begin(); // counted from queueing until the share is handled
     _shareQueue = _shareQueue.then((_) async {
       try {
@@ -149,35 +124,49 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
     });
   }
 
-  Future<void> _handleSharedFiles(List<SharedMediaFile> files) async {
+  Future<void> _handleSharedFiles(List<SharedFile> files) async {
     if (!mounted) return;
     try {
-      // 1. Check for Active Trips
       final trips = await _loadTrips();
       final activeTrips = trips.where((t) => t.status == 'Active').toList();
-
       if (activeTrips.isEmpty) {
         _showSnackBar('No active trips found to add expense to.');
         return;
       }
 
-      Trip? selectedTrip;
-      if (activeTrips.length == 1) {
-        selectedTrip = activeTrips.first;
-      } else if (mounted) {
-        selectedTrip = await _showTripSelectionDialog(activeTrips);
+      Trip? trip = activeTrips.length == 1 ? activeTrips.first : null;
+      if (trip == null) {
+        if (!mounted) return;
+        trip = await showShareTripPicker(context, activeTrips);
+        if (trip == null) return; // User cancelled
       }
 
-      if (selectedTrip == null) return; // User cancelled
-
-      // Copy shared files to persistent storage so they survive app updates.
-      // PDFs are always stored with a .pdf extension, even if shared without one.
-      final persistentPaths = await ImageUtils.copyToBillsDir(
-        files.map((f) => f.path).toList(),
+      final aiDisabledReason = await _aiDisabledReason();
+      if (!mounted) return;
+      final action = await showShareActionsSheet(
+        context,
+        tripName: trip.name,
+        fileCount: files.length,
+        aiDisabledReason: aiDisabledReason,
       );
+      if (action == null || !mounted) return;
 
-      if (mounted) {
-        await _showAddExpenseOptionsFromShare(selectedTrip, persistentPaths);
+      if (action == ShareAction.addToExisting) {
+        await _addToExistingExpense(trip, files);
+      } else {
+        final images = await _toImages(files);
+        if (images == null || !mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => ExpenseFormScreen(
+              tripId: trip!.id!,
+              initialData: {
+                'billPaths': images,
+                if (action == ShareAction.aiScan) 'autoAnalyze': true,
+              },
+            ),
+          ),
+        );
       }
     } catch (e, st) {
       debugPrint('SharingListener: Failed to handle shared files: $e\n$st');
@@ -186,6 +175,77 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
         isError: true,
       );
     }
+  }
+
+  /// Turns the shared files into images (each PDF page becomes one image,
+  /// with the page-limit check). Null if the user cancelled.
+  Future<List<String>?> _toImages(List<SharedFile> files) async {
+    if (!mounted) return null;
+    final images = await PdfImport.toImages(
+      context,
+      files.map((f) => f.path).toList(),
+      displayNames: {for (final f in files) f.path: f.name},
+    );
+    if (images != null && images.isEmpty) {
+      _showSnackBar('The shared file could not be added.', isError: true);
+      return null;
+    }
+    return images;
+  }
+
+  Future<void> _addToExistingExpense(Trip trip, List<SharedFile> files) async {
+    final expenses = await ref.read(expensesProvider(trip.id!).future);
+    if (!mounted) return;
+    final expense = await showExistingExpensePicker(
+      context,
+      trip: trip,
+      expenses: expenses,
+    );
+    if (expense == null) return;
+
+    final images = await _toImages(files);
+    if (images == null || !mounted) return;
+
+    final updated = expense.copyWith(billPaths: [...expense.billPaths, ...images]);
+    await ref.read(expensesProvider(trip.id!).notifier).updateExpense(updated);
+    if (!mounted) return;
+
+    final label = (expense.notes?.trim().isNotEmpty ?? false)
+        ? expense.notes!.trim()
+        : (expense.subHead ?? expense.head);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Added ${images.length} ${images.length == 1 ? 'image' : 'images'} to "$label".',
+        ),
+        action: SnackBarAction(
+          label: 'Open',
+          onPressed: () {
+            if (!mounted) return;
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) =>
+                    ExpenseFormScreen(tripId: trip.id!, expense: updated),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Why AI-Scan can't be used right now, or null if it can.
+  Future<String?> _aiDisabledReason() async {
+    try {
+      final keys = await ref.read(geminiKeysProvider.future);
+      if (keys.firstWhereOrNull((k) => k.isActive) == null) {
+        return 'Add a Gemini API key in Profile to use AI-Scan';
+      }
+    } catch (_) {
+      return 'Gemini key could not be loaded';
+    }
+    if (!ref.read(isOnlineProvider)) return "You're offline";
+    return null;
   }
 
   /// Reads trips, retrying once with a fresh load if the provider is in an
@@ -206,73 +266,6 @@ class _SharingListenerState extends ConsumerState<SharingListener> {
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? Colors.orange : null,
-      ),
-    );
-  }
-
-  Future<Trip?> _showTripSelectionDialog(List<Trip> trips) async {
-    return showDialog<Trip>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
-        title: const Text('Select Trip'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: trips.length,
-            itemBuilder: (context, index) {
-              final trip = trips[index];
-              final dateStr = DateFormat('MMM dd, yyyy').format(trip.startDate);
-              return ListTile(
-                title: Text(trip.name),
-                subtitle: Text(dateStr),
-                onTap: () => Navigator.pop(ctx, trip),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, null),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showAddExpenseOptionsFromShare(
-    Trip trip,
-    List<String> filePaths,
-  ) {
-    return showDialog(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (ctx) => AddExpenseOptionsDialog(
-        heads: ExpenseConstants.heads,
-        onOptionSelected: (head, subHead, isAiScan) {
-          if (!mounted) return;
-          // For AI scan the form converts PDFs to page images itself, behind its
-          // progress indicator, so the screen opens immediately.
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (context) => ExpenseFormScreen(
-                tripId: trip.id!,
-                initialData: isAiScan
-                    ? {'billPaths': filePaths, 'autoAnalyze': true}
-                    : {
-                        'billPaths': filePaths,
-                        'head': head,
-                        'subHead': subHead,
-                      },
-              ),
-            ),
-          );
-        },
       ),
     );
   }

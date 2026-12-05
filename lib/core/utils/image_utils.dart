@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../services/app_settings.dart';
+
 class ImageUtils {
   static final ImagePicker _picker = ImagePicker();
 
@@ -239,56 +241,59 @@ class ImageUtils {
   static const MethodChannel _pdfChannel =
       MethodChannel('com.fieldexpensemanager/pdf_renderer');
 
-  static Future<List<String>> pickPdfAndConvert() async {
+  /// Lets the user pick a PDF and returns its local path (null if cancelled).
+  /// Convert it with PdfImport, which applies the page limit.
+  static Future<String?> pickPdfFile() async {
     try {
       final PlatformFile? file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );
-
-      if (file != null) {
-        if (kIsWeb) {
-          final bytes = await file.readAsBytes();
-          if (bytes.isNotEmpty) {
-            return await _convertPdfDataToImages(bytes);
-          }
-        } else if (file.path != null) {
-          return await convertPdfToImages(file.path!);
-        }
-      }
+      return file?.path;
     } catch (e) {
-      debugPrint('Error picking/converting PDF: $e');
+      debugPrint('Error picking PDF: $e');
+      return null;
     }
-    return [];
   }
 
-  static Future<List<String>> _convertPdfDataToImages(Uint8List data) async {
+  /// Number of pages in the PDF at [pdfPath], or null if it can't be read
+  /// (damaged or password-protected).
+  static Future<int?> pdfPageCount(String pdfPath) async {
     try {
-      final dir = await _billsDirectory();
-      final List<dynamic>? rendered = await _pdfChannel.invokeListMethod(
-        'renderPdfData',
-        {
-          'bytes': data,
-          'outputDir': dir.path,
-        },
-      );
-      if (rendered != null) {
-        return rendered.cast<String>();
-      }
+      return await _pdfChannel.invokeMethod<int>('getPdfPageCount', {
+        'pdfPath': _normalizeLocalPath(pdfPath),
+      });
     } catch (e) {
-      debugPrint('Error converting PDF data to images: $e');
+      debugPrint('Error reading PDF page count: $e');
+      return null;
     }
-    return [];
   }
 
+  /// Renders one page (0-based) of the PDF into the bills folder as a JPEG.
+  /// Runs on a native background thread. Throws if the page can't be rendered.
+  static Future<String> renderPdfPage(String pdfPath, int pageIndex) async {
+    final dir = await _billsDirectory();
+    final path = await _pdfChannel.invokeMethod<String>('renderPdfPage', {
+      'pdfPath': _normalizeLocalPath(pdfPath),
+      'outputDir': dir.path,
+      'pageIndex': pageIndex,
+    });
+    if (path == null) throw StateError('Page ${pageIndex + 1} was not rendered');
+    return path;
+  }
+
+  /// Converts a PDF without asking, capped at the page limit from Profile →
+  /// PDF Attachments. Interactive flows use PdfImport instead, which asks
+  /// before converting a larger PDF.
   static Future<List<String>> convertPdfToImages(String pdfPath) async {
     try {
       final dir = await _billsDirectory();
       final List<dynamic>? rendered = await _pdfChannel.invokeListMethod(
         'renderPdfPages',
         {
-          'pdfPath': pdfPath,
+          'pdfPath': _normalizeLocalPath(pdfPath),
           'outputDir': dir.path,
+          'maxPages': await AppSettings.getMaxPdfPages(),
         },
       );
       if (rendered != null) {
