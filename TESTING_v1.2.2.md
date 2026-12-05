@@ -121,4 +121,5 @@ Test with **Expenza Debug** (labelled 1.2.3). A 7-page test PDF is in **Download
 | J12 | In an expense form: Evidence → **Upload PDF Document** → pick the 7-page PDF (limit back at 5). | The same Large PDF warning and page-by-page conversion as when sharing. | [ ] |
 | J13 | Trip → **AI Scan** → Upload PDF Document with the 7-page PDF. | The same warning; Cancel returns without scanning. | [ ] |
 | J14 | **Sleeping app:** use Expenza Debug, go Home, then leave it unused for a while or open many other apps so Android puts it to sleep. Then share a PDF to it. | The share sheet appears on the **first** share, every time. | [ ] |
+| J16 | Open a trip → tap **Add Expense**. | A bottom sheet with only **AI-Scan Receipt** and **Manual Entry** (no "Add to Existing Expense"). **Manual Entry** opens the Add Expense form; **AI-Scan Receipt** asks for Camera / Gallery / PDF as before. | [ ] |
 | J15 | With **App Lock** on, share while the app is asleep. | Unlock first, then the share sheet appears. | [ ] |

@@ -16,7 +16,7 @@ import '../../core/services/export_notification_service.dart';
 
 import '../dashboard/widgets/trip_form_dialog.dart';
 import '../expense_form/expense_form.dart';
-import '../expense_form/add_expense_options_dialog.dart';
+import '../../widgets/share_sheets.dart';
 import '../expense_form/expense_detail_view.dart';
 import '../../services/gemini_service.dart';
 import '../../providers/gemini_provider.dart';
@@ -1456,30 +1456,25 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     );
   }
 
-  void _navigateToAddExpense(BuildContext context) {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (ctx) => AddExpenseOptionsDialog(
-        heads: ExpenseConstants.heads,
-        onOptionSelected: (head, subHead, isAiScan) async {
-          if (isAiScan) {
-            _processAiScan(context);
-          } else {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => ExpenseFormScreen(
-                  tripId: _trip.id!,
-                  initialHead: head,
-                  initialSubHead: subHead,
-                ),
-              ),
-            );
-          }
-        },
-      ),
+  Future<void> _navigateToAddExpense(BuildContext context) async {
+    final aiDisabledReason = await aiScanDisabledReason(ref);
+    if (!context.mounted) return;
+    final action = await showAddExpenseSheet(
+      context,
+      tripName: _trip.name,
+      aiDisabledReason: aiDisabledReason,
     );
+    if (action == null || !context.mounted) return;
+    if (action == ShareAction.aiScan) {
+      _processAiScan(context);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ExpenseFormScreen(tripId: _trip.id!),
+        ),
+      );
+    }
   }
 
   Future<void> _processAiScan(BuildContext context) async {

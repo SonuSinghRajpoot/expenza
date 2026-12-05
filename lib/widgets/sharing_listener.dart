@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/trip.dart';
-import '../providers/connectivity_provider.dart';
-import '../providers/gemini_provider.dart';
 import '../providers/trip_provider.dart';
 import '../screens/expense_form/expense_form.dart';
 import '../core/services/biometric_service.dart';
@@ -141,7 +138,7 @@ class _SharingListenerState extends ConsumerState<SharingListener>
         if (trip == null) return; // User cancelled
       }
 
-      final aiDisabledReason = await _aiDisabledReason();
+      final aiDisabledReason = await aiScanDisabledReason(ref);
       if (!mounted) return;
       final action = await showShareActionsSheet(
         context,
@@ -232,20 +229,6 @@ class _SharingListenerState extends ConsumerState<SharingListener>
         ),
       ),
     );
-  }
-
-  /// Why AI-Scan can't be used right now, or null if it can.
-  Future<String?> _aiDisabledReason() async {
-    try {
-      final keys = await ref.read(geminiKeysProvider.future);
-      if (keys.firstWhereOrNull((k) => k.isActive) == null) {
-        return 'Add a Gemini API key in Profile to use AI-Scan';
-      }
-    } catch (_) {
-      return 'Gemini key could not be loaded';
-    }
-    if (!ref.read(isOnlineProvider)) return "You're offline";
-    return null;
   }
 
   /// Reads trips, retrying once with a fresh load if the provider is in an

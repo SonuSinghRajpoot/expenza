@@ -1,4 +1,6 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
 
@@ -7,6 +9,8 @@ import '../core/theme/app_design.dart';
 import '../core/theme/app_text_styles.dart';
 import '../models/expense.dart';
 import '../models/trip.dart';
+import '../providers/connectivity_provider.dart';
+import '../providers/gemini_provider.dart';
 
 /// What to do with files shared into the app.
 enum ShareAction { aiScan, addToExisting, manual }
@@ -91,6 +95,21 @@ Future<Trip?> showShareTripPicker(BuildContext context, List<Trip> trips) {
   );
 }
 
+/// Why AI-Scan can't be used right now (no active Gemini key, offline), or
+/// null if it can.
+Future<String?> aiScanDisabledReason(WidgetRef ref) async {
+  try {
+    final keys = await ref.read(geminiKeysProvider.future);
+    if (keys.firstWhereOrNull((k) => k.isActive) == null) {
+      return 'Add a Gemini API key in Profile to use AI-Scan';
+    }
+  } catch (_) {
+    return 'Gemini key could not be loaded';
+  }
+  if (!ref.read(isOnlineProvider)) return "You're offline";
+  return null;
+}
+
 /// The three choices for shared files: AI-Scan, add to an existing expense,
 /// or manual entry. [aiDisabledReason] greys out AI-Scan and says why.
 Future<ShareAction?> showShareActionsSheet(
@@ -99,10 +118,41 @@ Future<ShareAction?> showShareActionsSheet(
   required int fileCount,
   String? aiDisabledReason,
 }) {
-  return _showSheet<ShareAction>(
+  return _showActionsSheet(
     context,
     title: 'Add to $tripName',
     subtitle: fileCount == 1 ? '1 file shared' : '$fileCount files shared',
+    aiDisabledReason: aiDisabledReason,
+    includeAddToExisting: true,
+  );
+}
+
+/// The two choices for the trip's Add Expense button: AI-Scan or manual entry.
+Future<ShareAction?> showAddExpenseSheet(
+  BuildContext context, {
+  required String tripName,
+  String? aiDisabledReason,
+}) {
+  return _showActionsSheet(
+    context,
+    title: 'Add Expense',
+    subtitle: tripName,
+    aiDisabledReason: aiDisabledReason,
+    includeAddToExisting: false,
+  );
+}
+
+Future<ShareAction?> _showActionsSheet(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  String? aiDisabledReason,
+  required bool includeAddToExisting,
+}) {
+  return _showSheet<ShareAction>(
+    context,
+    title: title,
+    subtitle: subtitle,
     children: [
       _ShareActionTile(
         icon: Icons.auto_awesome_outlined,
@@ -111,12 +161,13 @@ Future<ShareAction?> showShareActionsSheet(
         action: ShareAction.aiScan,
         enabled: aiDisabledReason == null,
       ),
-      const _ShareActionTile(
-        icon: Icons.post_add_outlined,
-        title: 'Add to Existing Expense',
-        subtitle: 'Attach to an expense already in this trip',
-        action: ShareAction.addToExisting,
-      ),
+      if (includeAddToExisting)
+        const _ShareActionTile(
+          icon: Icons.post_add_outlined,
+          title: 'Add to Existing Expense',
+          subtitle: 'Attach to an expense already in this trip',
+          action: ShareAction.addToExisting,
+        ),
       const _ShareActionTile(
         icon: Icons.edit_note_outlined,
         title: 'Manual Entry',

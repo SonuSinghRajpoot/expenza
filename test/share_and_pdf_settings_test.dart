@@ -110,6 +110,25 @@ void main() {
       expect(picked, ShareAction.manual);
     });
 
+    testWidgets('trip Add Expense sheet shows only AI-Scan and Manual Entry', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () => showAddExpenseSheet(context, tripName: 'Delhi visit'),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add Expense'), findsOneWidget);
+      expect(find.text('AI-Scan Receipt'), findsOneWidget);
+      expect(find.text('Manual Entry'), findsOneWidget);
+      expect(find.text('Add to Existing Expense'), findsNothing);
+    });
+
     testWidgets('AI-Scan is disabled with the reason shown', (tester) async {
       await open(tester, aiDisabledReason: "You're offline");
       expect(find.text("You're offline"), findsOneWidget);
