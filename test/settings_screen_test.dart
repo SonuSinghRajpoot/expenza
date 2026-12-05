@@ -9,6 +9,7 @@ import 'package:field_expense_manager/core/services/biometric_service.dart';
 import 'package:field_expense_manager/models/gemini_key.dart';
 import 'package:field_expense_manager/models/user_profile.dart';
 import 'package:field_expense_manager/providers/gemini_provider.dart';
+import 'package:field_expense_manager/providers/theme_provider.dart';
 import 'package:field_expense_manager/providers/user_provider.dart';
 import 'package:field_expense_manager/screens/profile/backup_screen.dart';
 import 'package:field_expense_manager/screens/profile/edit_profile_page.dart';
@@ -209,5 +210,33 @@ void main() {
     expect(find.text('open'), findsOneWidget);
     expect(_profile!.ifscCode, 'ICIC0004321');
     expect(_profile!.accountNumber, '123456789012');
+  });
+
+  testWidgets('theme dialog: radio only selects, OK applies, Cancel discards', (tester) async {
+    _profile = _full();
+    _keys = [];
+    await _pump(tester, const ProfileScreen());
+    ThemeMode mode() => ProviderScope.containerOf(tester.element(find.byType(ProfileScreen)))
+        .read(themeModeProvider);
+
+    await tester.tap(find.text('Theme'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose theme'), findsOneWidget);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose theme'), findsOneWidget, reason: 'choosing must not close');
+    expect(mode(), ThemeMode.system, reason: 'not applied before OK');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(mode(), ThemeMode.system);
+
+    await tester.tap(find.text('Theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose theme'), findsNothing);
+    expect(mode(), ThemeMode.dark);
   });
 }

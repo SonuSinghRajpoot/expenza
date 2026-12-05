@@ -98,33 +98,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _pickTheme(ThemeMode current) async {
+    // Material 3 confirmation dialog: picking a radio only selects it;
+    // OK applies, Cancel (or tapping outside / Back) changes nothing.
     final picked = await showDialog<ThemeMode>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Theme'),
-        contentPadding: const EdgeInsets.only(top: 12, bottom: 8),
-        content: RadioGroup<ThemeMode>(
-          groupValue: current,
-          onChanged: (m) => Navigator.pop(context, m),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final m in const [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
-                RadioListTile<ThemeMode>(
-                  value: m,
-                  title: Text(_themeLabel(m)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                ),
+      builder: (context) {
+        var selected = current;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Choose theme'),
+            // Title and actions keep the 24 dp inset; the list rows span the
+            // full width so the whole row is the tap target.
+            contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+            content: RadioGroup<ThemeMode>(
+              groupValue: selected,
+              onChanged: (m) {
+                if (m != null) setDialogState(() => selected = m);
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final m in const [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
+                    RadioListTile<ThemeMode>(
+                      value: m,
+                      title: Text(_themeLabel(m)),
+                      subtitle: m == ThemeMode.system
+                          ? const Text('Follows your phone setting')
+                          : null,
+                      // Radio's own 12 dp padding + 12 = 24 dp, in line
+                      // with the title.
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, selected),
+                child: const Text('OK'),
+              ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (picked != null && picked != current) {
       ref.read(themeModeProvider.notifier).setThemeMode(picked);
