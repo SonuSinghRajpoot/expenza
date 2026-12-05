@@ -33,7 +33,7 @@ class _Profile extends UserProfileNotifier {
   Future<UserProfile?> build() async => _profile;
 }
 
-Expense _e(int id, DateTime day, double amount, {bool bill = true, String sub = 'Lunch'}) => Expense(
+Expense _e(int id, DateTime day, double amount, {bool bill = true, String sub = 'Lunch', String? notes}) => Expense(
       id: id,
       tripId: 1,
       head: 'Food',
@@ -43,6 +43,7 @@ Expense _e(int id, DateTime day, double amount, {bool bill = true, String sub = 
       city: 'Delhi',
       amount: amount,
       billPaths: bill ? const ['a.jpg'] : const [],
+      notes: notes,
       createdAt: day,
     );
 
@@ -82,7 +83,7 @@ Future<void> _pump(WidgetTester tester, Trip trip, {double textScale = 1.0}) asy
 void main() {
   setUp(() {
     _expenses = [
-      _e(1, DateTime(2026, 12, 2), 1000),
+      _e(1, DateTime(2026, 12, 2), 1000, notes: 'Client lunch'),
       _e(2, DateTime(2026, 12, 2), 250, bill: false, sub: 'Cab'),
       _e(3, DateTime(2026, 12, 3), 500),
     ];
@@ -107,6 +108,10 @@ void main() {
     expect(find.text('Wed, 2 Dec'), findsOneWidget);
     expect(find.text('₹1,250'), findsNothing); // no day totals
     expect(find.byType(NoBillChip), findsOneWidget);
+    expect(find.byType(BillAttachedChip), findsNWidgets(2));
+    // Location and remark are separate lines.
+    expect(find.text('Client lunch'), findsOneWidget);
+    expect(find.text('Delhi'), findsNWidgets(3));
     expect(find.text('Add expense'), findsOneWidget);
   });
 

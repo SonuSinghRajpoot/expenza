@@ -141,7 +141,44 @@ class NoBillChip extends StatelessWidget {
   }
 }
 
-/// Expense row: icon, sub-head, route/city and note, amount, bill state.
+/// Green "Bill" chip (with a count when there are several).
+class BillAttachedChip extends StatelessWidget {
+  final int count;
+  const BillAttachedChip({super.key, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final green = tripStatusColor(context, 'Settled');
+    return Semantics(
+      label: count == 1 ? 'Bill attached' : '$count bills attached',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: green.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.attach_file, size: 14, color: green),
+            const Gap(2),
+            Text(
+              count == 1 ? 'Bill' : '$count bills',
+              style: AppTextStyles.captionOf(context).copyWith(
+                color: green,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Expense row: icon, sub-head, route/city on one line and the remark on
+/// the next, amount, and whether a bill is attached.
 class ExpenseListItemWidget extends StatelessWidget {
   final Expense expense;
   final VoidCallback? onTap;
@@ -168,10 +205,13 @@ class ExpenseListItemWidget extends StatelessWidget {
         ? ''
         : (to.isNotEmpty && to != expense.city ? '${expense.city} → $to' : expense.city);
     final notes = expense.notes?.trim() ?? '';
-    final details = [place, notes].where((s) => s.isNotEmpty).join(' · ');
     final hasBill = expense.billPaths.isNotEmpty;
     final multiDay = !DateUtils.isSameDay(expense.startDate, expense.endDate);
     final title = expense.subHead?.isNotEmpty == true ? expense.subHead! : expense.head;
+    final secondaryStyle = AppTextStyles.bodyMediumOf(context).copyWith(
+      fontSize: 13,
+      color: secondary,
+    );
 
     final row = ListCardSegment(
       isFirst: isFirst,
@@ -200,17 +240,21 @@ class ExpenseListItemWidget extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (details.isNotEmpty || multiDay)
+                  if (place.isNotEmpty || multiDay)
                     Text(
                       [
+                        if (place.isNotEmpty) place,
                         if (multiDay)
                           'until ${DateFormat('d MMM').format(expense.endDate)}',
-                        if (details.isNotEmpty) details,
                       ].join(' · '),
-                      style: AppTextStyles.bodyMediumOf(context).copyWith(
-                        fontSize: 13,
-                        color: secondary,
-                      ),
+                      style: secondaryStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (notes.isNotEmpty)
+                    Text(
+                      notes,
+                      style: secondaryStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -229,7 +273,10 @@ class ExpenseListItemWidget extends StatelessWidget {
                     fontSize: 16,
                   ),
                 ),
-                if (!hasBill) ...[const Gap(4), const NoBillChip()],
+                const Gap(4),
+                hasBill
+                    ? BillAttachedChip(count: expense.billPaths.length)
+                    : const NoBillChip(),
               ],
             ),
           ],
