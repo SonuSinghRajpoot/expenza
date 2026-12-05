@@ -1407,24 +1407,24 @@ class ExportService {
     pw.Font? robotoBold;
     
     try {
-      final regularData = await rootBundle.load('assets/fonts/RobotoFlex-Regular.ttf');
+      final regularData = await rootBundle.load('assets/fonts/ExpenzaSans-Regular.ttf');
       robotoRegular = pw.Font.ttf(regularData.buffer.asByteData());
-      debugPrint('✓ Successfully loaded RobotoFlex-Regular.ttf (${regularData.lengthInBytes} bytes)');
+      debugPrint('✓ Successfully loaded ExpenzaSans-Regular.ttf (${regularData.lengthInBytes} bytes)');
     } catch (e) {
-      debugPrint('✗ ERROR: Could not load RobotoFlex-Regular.ttf: $e');
+      debugPrint('✗ ERROR: Could not load ExpenzaSans-Regular.ttf: $e');
       debugPrint('  Make sure:');
-      debugPrint('  1. Font file exists at assets/fonts/RobotoFlex-Regular.ttf');
+      debugPrint('  1. Font file exists at assets/fonts/ExpenzaSans-Regular.ttf');
       debugPrint('  2. pubspec.yaml includes assets/fonts/ in assets section');
       debugPrint('  3. You ran "flutter pub get"');
       debugPrint('  4. You FULLY RESTARTED the app (not just hot restart)');
     }
     
     try {
-      final boldData = await rootBundle.load('assets/fonts/RobotoFlex-Bold.ttf');
+      final boldData = await rootBundle.load('assets/fonts/ExpenzaSans-Bold.ttf');
       robotoBold = pw.Font.ttf(boldData.buffer.asByteData());
-      debugPrint('✓ Successfully loaded RobotoFlex-Bold.ttf (${boldData.lengthInBytes} bytes)');
+      debugPrint('✓ Successfully loaded ExpenzaSans-Bold.ttf (${boldData.lengthInBytes} bytes)');
     } catch (e) {
-      debugPrint('✗ ERROR: Could not load RobotoFlex-Bold.ttf: $e');
+      debugPrint('✗ ERROR: Could not load ExpenzaSans-Bold.ttf: $e');
       // Fallback to regular font for bold
       robotoBold = robotoRegular;
     }

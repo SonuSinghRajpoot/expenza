@@ -5,7 +5,7 @@ import 'app_design.dart';
 /// to ensure text styling consistency across the entire application in Light and Dark modes.
 class AppTextStyles {
   /// The app's only font, bundled in assets/fonts (no internet needed).
-  static const String fontFamily = 'RobotoFlex';
+  static const String fontFamily = 'ExpenzaSans'; // Google Sans Flex
 
   // --- STATIC BASE STYLES (Light default / Theme-inheritable) ---
 

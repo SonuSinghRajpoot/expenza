@@ -108,17 +108,17 @@ flutter:
   # list giving the asset and other descriptors for the font. For
   # example:
   fonts:
-    # Roboto Flex is the app's only font (screens and PDF reports). Static
-    # weights cut from the official variable font; see assets/fonts/README.md.
-    - family: RobotoFlex
+    # Google Sans Flex is the app's only font (screens and PDF reports),
+    # as static weights renamed "Expenza Sans"; see assets/fonts/README.md.
+    - family: ExpenzaSans
       fonts:
-        - asset: assets/fonts/RobotoFlex-Regular.ttf
+        - asset: assets/fonts/ExpenzaSans-Regular.ttf
           weight: 400
-        - asset: assets/fonts/RobotoFlex-Medium.ttf
+        - asset: assets/fonts/ExpenzaSans-Medium.ttf
           weight: 500
-        - asset: assets/fonts/RobotoFlex-SemiBold.ttf
+        - asset: assets/fonts/ExpenzaSans-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/RobotoFlex-Bold.ttf
+        - asset: assets/fonts/ExpenzaSans-Bold.ttf
           weight: 700
   #
   # For details regarding fonts from package dependencies,

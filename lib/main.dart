@@ -13,10 +13,10 @@ import 'widgets/sharing_listener.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Roboto Flex ships inside the app (assets/fonts); show its licence.
+  // Google Sans Flex ships inside the app (assets/fonts); show its licence.
   LicenseRegistry.addLicense(() async* {
-    final license = await rootBundle.loadString('assets/fonts/OFL-RobotoFlex.txt');
-    yield LicenseEntryWithLineBreaks(['Roboto Flex'], license);
+    final license = await rootBundle.loadString('assets/fonts/OFL-GoogleSansFlex.txt');
+    yield LicenseEntryWithLineBreaks(['Google Sans Flex'], license);
   });
 
   // Modern Android Edge-to-Edge System UI mode
