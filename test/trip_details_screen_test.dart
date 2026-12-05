@@ -105,7 +105,7 @@ void main() {
     expect(find.text('1 expense without bill'), findsOneWidget);
     expect(find.byType(DayHeader), findsNWidgets(2));
     expect(find.text('Wed, 2 Dec'), findsOneWidget);
-    expect(find.text('₹1,250'), findsOneWidget); // 2 Dec total
+    expect(find.text('₹1,250'), findsNothing); // no day totals
     expect(find.byType(NoBillChip), findsOneWidget);
     expect(find.text('Add expense'), findsOneWidget);
   });

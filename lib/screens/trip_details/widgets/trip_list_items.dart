@@ -77,12 +77,11 @@ class ListCardSegment extends StatelessWidget {
   }
 }
 
-/// Day header above a group of expenses: "Tue, 3 Dec" and the day's total.
+/// Day header above a group of expenses: "Tue, 3 Dec".
 class DayHeader extends StatelessWidget {
   final DateTime date;
-  final double total;
 
-  const DayHeader({super.key, required this.date, required this.total});
+  const DayHeader({super.key, required this.date});
 
   @override
   Widget build(BuildContext context) {
@@ -92,12 +91,7 @@ class DayHeader extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Row(
-        children: [
-          Expanded(child: Text(formatDayHeader(date), style: style)),
-          Text(formatInr(total), style: style),
-        ],
-      ),
+      child: Text(formatDayHeader(date), style: style),
     );
   }
 }

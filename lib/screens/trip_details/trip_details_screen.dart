@@ -501,13 +501,10 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
 
     // Consecutive expenses on the same day form one group with a header.
     final groupStart = <int>[];
-    final dayTotal = <int, double>{};
     for (var i = 0; i < shown.length; i++) {
       if (i == 0 || !DateUtils.isSameDay(shown[i].startDate, shown[i - 1].startDate)) {
         groupStart.add(i);
       }
-      final g = groupStart.last;
-      dayTotal[g] = (dayTotal[g] ?? 0) + shown[i].amount;
     }
     bool isFirst(int i) => groupStart.contains(i);
     bool isLast(int i) => i == shown.length - 1 || groupStart.contains(i + 1);
@@ -519,7 +516,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         expense: e,
         isFirst: isFirst(i),
         isLast: isLast(i),
-        header: isFirst(i) ? DayHeader(date: e.startDate, total: dayTotal[i]!) : null,
+        header: isFirst(i) ? DayHeader(date: e.startDate) : null,
         onTap: () => _navigateToExpenseDetail(context, e),
       );
     }
