@@ -233,19 +233,24 @@ class _MoneySummary extends ConsumerWidget {
         border: Border.all(color: AppDesign.borderOf(context)),
       ),
       padding: const EdgeInsets.symmetric(vertical: 14),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Expanded(
-              child: _SummaryItem(
-                label: 'Spent on active trips',
-                amount: formatInr(active),
-                detail: activeTrips.length == 1 ? '1 trip' : '${activeTrips.length} trips',
-                color: tripStatusColor(context, 'Active'),
-              ),
+      // No IntrinsicHeight / fixed heights: each half sizes to its own
+      // content, so wrapped labels or large text can never overflow.
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _SummaryItem(
+              label: 'Spent on active trips',
+              amount: formatInr(active),
+              detail: activeTrips.length == 1 ? '1 trip' : '${activeTrips.length} trips',
+              color: tripStatusColor(context, 'Active'),
             ),
-            VerticalDivider(width: 1, color: AppDesign.borderOf(context)),
-            Expanded(
+          ),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: AppDesign.borderOf(context))),
+              ),
               child: _SummaryItem(
                 label: 'Awaiting reimbursement',
                 amount: formatInr(submitted),
@@ -253,8 +258,8 @@ class _MoneySummary extends ConsumerWidget {
                 color: tripStatusColor(context, 'In-process'),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
