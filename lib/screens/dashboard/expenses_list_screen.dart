@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:gap/gap.dart';
 
-import '../../providers/trip_provider.dart';
-import '../../models/trip.dart';
-import 'trip_card.dart';
-import 'widgets/trip_form_sheet.dart';
+import '../../core/services/error_handler.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/services/error_handler.dart';
+import '../../models/trip.dart';
+import '../../providers/trip_provider.dart';
 import '../../widgets/shimmer_loading.dart';
+import 'trip_card.dart';
+import 'widgets/trip_form_sheet.dart';
 
+/// Home screen: money-first summary, status tabs, and the trips list.
 class ExpensesScreen extends ConsumerStatefulWidget {
   const ExpensesScreen({super.key});
 
@@ -20,435 +20,282 @@ class ExpensesScreen extends ConsumerStatefulWidget {
 }
 
 class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
-  // Expansion state: Active expanded by default, others collapsed
-  bool _activeExpanded = true;
-  bool _submittedExpanded = false;
-  bool _settledExpanded = false;
+  static const _statuses = ['Active', 'In-process', 'Settled'];
+
+  final ScrollController _scroll = ScrollController();
+  String _status = 'Active';
+  bool _fabExtended = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // New trip shrinks to a round + while scrolling, so it covers less.
+    _scroll.addListener(() {
+      final extended = _scroll.offset < 24;
+      if (extended != _fabExtended) setState(() => _fabExtended = extended);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  static String _statusOf(Trip t) => _statuses.contains(t.status) ? t.status : 'Active';
 
   @override
   Widget build(BuildContext context) {
-    final tripListAsync = ref.watch(tripListProvider);
+    final tripsAsync = ref.watch(tripListProvider);
 
     return Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
       body: CustomScrollView(
+        controller: _scroll,
         slivers: [
-          SliverAppBar(
-            expandedHeight: 100.0,
-            floating: true,
-            pinned: true,
-            backgroundColor: AppDesign.surfaceElevatedOf(context),
-            elevation: 0,
-            flexibleSpace: FlexibleSpaceBar(
-              titlePadding: const EdgeInsets.only(
-                left: AppDesign.screenHorizontalPadding,
-                bottom: AppDesign.smallSpacing,
-              ),
-              title: Text(
-                'Expenses',
-                style: AppTextStyles.headline1Of(context),
-              ),
-              background: Container(color: AppDesign.surfaceElevatedOf(context)),
-            ),
+          SliverAppBar.large(
+            title: const Text('My trips'),
+            backgroundColor: AppDesign.surfaceOf(context),
+            surfaceTintColor: Colors.transparent,
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDesign.screenHorizontalPadding,
-                AppDesign.smallSpacing,
-                AppDesign.screenHorizontalPadding,
-                AppDesign.smallSpacing,
-              ),
-              child: _buildQuickStats(context, ref, tripListAsync),
-            ),
-          ),
-          tripListAsync.when(
-            data: (trips) {
-              if (trips.isEmpty) {
-                return SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.luggage_outlined,
-                          size: 64,
-                          color: AppDesign.textTertiaryOf(context),
-                        ),
-                        const Gap(16),
-                        Text(
-                          'No trips yet',
-                          style: TextStyle(
-                            color: AppDesign.textTertiaryOf(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-
-              // Group trips by status
-              final groupedTrips = _groupTripsByStatus(trips);
-
-              // Build list of collapsible panels (only show non-empty statuses)
-              final slivers = <Widget>[];
-
-              // Active panel (expanded by default)
-              if (groupedTrips['Active']?.isNotEmpty ?? false) {
-                slivers.add(_CollapsibleStatusPanel(
-                  status: 'Active',
-                  statusLabel: 'Active Trips',
-                  trips: groupedTrips['Active']!,
-                  isExpanded: _activeExpanded,
-                  onExpansionChanged: (expanded) {
-                    setState(() => _activeExpanded = expanded);
-                  },
-                  color: Theme.of(context).colorScheme.primary,
-                  startIndex: 0,
-                ));
-              }
-
-              // Submitted/In-process panel (collapsed by default)
-              if (groupedTrips['In-process']?.isNotEmpty ?? false) {
-                final activeCount = groupedTrips['Active']?.length ?? 0;
-                slivers.add(_CollapsibleStatusPanel(
-                  status: 'In-process',
-                  statusLabel: 'Submitted Trips',
-                  trips: groupedTrips['In-process']!,
-                  isExpanded: _submittedExpanded,
-                  onExpansionChanged: (expanded) {
-                    setState(() => _submittedExpanded = expanded);
-                  },
-                  color: AppDesign.textSecondaryOf(context),
-                  startIndex: activeCount,
-                ));
-              }
-
-              // Settled panel (collapsed by default)
-              if (groupedTrips['Settled']?.isNotEmpty ?? false) {
-                final activeCount = groupedTrips['Active']?.length ?? 0;
-                final submittedCount = groupedTrips['In-process']?.length ?? 0;
-                slivers.add(_CollapsibleStatusPanel(
-                  status: 'Settled',
-                  statusLabel: 'Settled Trips',
-                  trips: groupedTrips['Settled']!,
-                  isExpanded: _settledExpanded,
-                  onExpansionChanged: (expanded) {
-                    setState(() => _settledExpanded = expanded);
-                  },
-                  color: AppDesign.success,
-                  startIndex: activeCount + submittedCount,
-                ));
-              }
-
-              return SliverPadding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.screenHorizontalPadding,
-                  vertical: AppDesign.screenVerticalPadding,
-                ),
+          ...tripsAsync.when(
+            data: (trips) => trips.isEmpty ? [_emptyState(context)] : _content(context, trips),
+            loading: () => [
+              const SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding),
                 sliver: SliverList(
-                  delegate: SliverChildListDelegate(
-                    slivers.map((widget) {
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppDesign.sectionSpacing,
-                        ),
-                        child: widget,
-                      );
-                    }).toList(),
-                  ),
+                  delegate: SliverChildListDelegate.fixed([
+                    TripCardSkeleton(),
+                    TripCardSkeleton(),
+                    TripCardSkeleton(),
+                  ]),
                 ),
-              );
-            },
-            loading: () => SliverPadding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDesign.screenHorizontalPadding,
-                vertical: AppDesign.screenVerticalPadding,
               ),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(const [
-                  TripCardSkeleton(),
-                  TripCardSkeleton(),
-                  TripCardSkeleton(),
-                ]),
+            ],
+            error: (err, _) => [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: Text(ErrorHandler.getUserFriendlyMessage(err))),
               ),
-            ),
-            error: (err, stack) => SliverFillRemaining(
-              child: Center(
-                child: Text(ErrorHandler.getUserFriendlyMessage(err)),
-              ),
-            ),
+            ],
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          _showAddTripDialog(context, ref);
-        },
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('New Trip', style: TextStyle(color: Colors.white)),
+        onPressed: () => showTripFormSheet(context),
+        isExtended: _fabExtended,
+        icon: const Icon(Icons.add),
+        label: const Text('New trip'),
+        tooltip: 'New trip',
       ),
     );
   }
 
-  Widget _buildQuickStats(
-    BuildContext context,
-    WidgetRef ref,
-    AsyncValue<List<Trip>> tripsAsync,
-  ) {
-    return tripsAsync.maybeWhen(
-      data: (trips) {
-        final activeCount = trips.where((t) => t.status == 'Active').length;
-        final inProcessCount =
-            trips.where((t) => t.status == 'In-process').length;
-        final settledCount = trips.where((t) => t.status == 'Settled').length;
-
-        return _GroupedStatCard(
-          activeCount: activeCount,
-          inProcessCount: inProcessCount,
-          settledCount: settledCount,
-        );
-      },
-      orElse: () => const SizedBox.shrink(),
-    );
-  }
-
-  /// Group trips by status
-  Map<String, List<Trip>> _groupTripsByStatus(List<Trip> trips) {
-    final grouped = <String, List<Trip>>{
-      'Active': [],
-      'In-process': [],
-      'Settled': [],
+  List<Widget> _content(BuildContext context, List<Trip> trips) {
+    final byStatus = {
+      for (final s in _statuses) s: trips.where((t) => _statusOf(t) == s).toList(),
     };
+    final shown = byStatus[_status]!;
 
-    for (final trip in trips) {
-      final status = trip.status;
-      if (grouped.containsKey(status)) {
-        grouped[status]!.add(trip);
-      } else {
-        grouped['Active']!.add(trip);
-      }
-    }
-
-    return grouped;
-  }
-
-  void _showAddTripDialog(BuildContext context, WidgetRef ref) {
-    showTripFormSheet(context);
-  }
-}
-
-class _GroupedStatCard extends StatelessWidget {
-  final int activeCount;
-  final int inProcessCount;
-  final int settledCount;
-
-  const _GroupedStatCard({
-    required this.activeCount,
-    required this.inProcessCount,
-    required this.settledCount,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppDesign.cardDecoration(
-        context: context,
-        borderRadius: AppDesign.itemBorderRadius,
-      ).copyWith(
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppDesign.screenHorizontalPadding,
+          0,
+          AppDesign.screenHorizontalPadding,
+          16,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _MoneySummary(
+                activeTrips: byStatus['Active']!,
+                submittedTrips: byStatus['In-process']!,
+              ),
+              const Gap(16),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final s in _statuses)
+                    ButtonSegment(
+                      value: s,
+                      label: Text(
+                        '${tripStatusLabel(s)} ${byStatus[s]!.length}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                selected: {_status},
+                onSelectionChanged: (s) => setState(() => _status = s.first),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: activeCount.toString(),
-              label: 'Active',
+      if (shown.isEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              _status == 'Active'
+                  ? 'No active trips. Tap New trip to start one.'
+                  : 'No ${tripStatusLabel(_status).toLowerCase()} trips.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMediumOf(context).copyWith(
+                color: AppDesign.textSecondaryOf(context),
+              ),
+            ),
+          ),
+        )
+      else
+        SliverPadding(
+          // Bottom space so the New trip button never covers the last card.
+          padding: const EdgeInsets.fromLTRB(
+            AppDesign.screenHorizontalPadding,
+            0,
+            AppDesign.screenHorizontalPadding,
+            96,
+          ),
+          sliver: SliverList.builder(
+            itemCount: shown.length,
+            itemBuilder: (context, i) => TripCard(trip: shown[i]),
+          ),
+        ),
+    ];
+  }
+
+  Widget _emptyState(BuildContext context) {
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 0, 32, 96),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.luggage_outlined,
+              size: 56,
               color: Theme.of(context).colorScheme.primary,
             ),
-          ),
-          Container(
-            width: 1,
-            height: 40,
-            color: AppDesign.borderOf(context),
-          ),
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: inProcessCount.toString(),
-              label: 'Submitted',
-              color: AppDesign.textSecondaryOf(context),
+            const Gap(16),
+            Text(
+              'No trips yet',
+              style: AppTextStyles.headline2Of(context).copyWith(fontSize: 20),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 40,
-            color: AppDesign.borderOf(context),
-          ),
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: settledCount.toString(),
-              label: 'Settled',
-              color: AppDesign.success,
+            const Gap(8),
+            Text(
+              'Create a trip, then add expenses by scanning or sharing bills. '
+              'Expenza builds the Excel and PDF reports for you.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMediumOf(context).copyWith(
+                color: AppDesign.textSecondaryOf(context),
+              ),
             ),
-          ),
-        ],
+            const Gap(24),
+            FilledButton.icon(
+              onPressed: () => showTripFormSheet(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Create your first trip'),
+            ),
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildStatItem({
-    required BuildContext context,
-    required String value,
-    required String label,
-    required Color color,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: AppTextStyles.headline2Of(context).copyWith(
-            fontSize: 20,
-            height: 1.1,
-            color: color,
-          ),
-        ),
-        const Gap(4),
-        Text(
-          label,
-          style: AppTextStyles.bodySmallOf(context).copyWith(
-            fontWeight: FontWeight.w600,
-            color: AppDesign.textSecondaryOf(context),
-          ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
     );
   }
 }
 
-/// Collapsible panel for each trip status
-class _CollapsibleStatusPanel extends StatelessWidget {
-  final String status;
-  final String statusLabel;
-  final List<Trip> trips;
-  final bool isExpanded;
-  final ValueChanged<bool> onExpansionChanged;
-  final Color color;
-  final int startIndex;
+/// Money-first summary: spend on active trips and the amount awaiting
+/// reimbursement on submitted trips.
+class _MoneySummary extends ConsumerWidget {
+  final List<Trip> activeTrips;
+  final List<Trip> submittedTrips;
 
-  const _CollapsibleStatusPanel({
-    required this.status,
-    required this.statusLabel,
-    required this.trips,
-    required this.isExpanded,
-    required this.onExpansionChanged,
-    required this.color,
-    required this.startIndex,
-  });
+  const _MoneySummary({required this.activeTrips, required this.submittedTrips});
+
+  double _sum(WidgetRef ref, List<Trip> trips) => trips
+      .where((t) => t.id != null)
+      .fold(0.0, (sum, t) => sum + ref.watch(tripTotalAmountProvider(t.id!)));
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = _sum(ref, activeTrips);
+    final submitted = _sum(ref, submittedTrips);
     return Container(
       decoration: BoxDecoration(
         color: AppDesign.surfaceElevatedOf(context),
-        borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        border: Border.all(color: color.withValues(alpha: 0.15)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppDesign.borderOf(context)),
       ),
-      padding: const EdgeInsets.all(AppDesign.smallSpacing),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryItem(
+                label: 'Spent on active trips',
+                amount: formatInr(active),
+                detail: activeTrips.length == 1 ? '1 trip' : '${activeTrips.length} trips',
+                color: tripStatusColor(context, 'Active'),
+              ),
+            ),
+            VerticalDivider(width: 1, color: AppDesign.borderOf(context)),
+            Expanded(
+              child: _SummaryItem(
+                label: 'Awaiting reimbursement',
+                amount: formatInr(submitted),
+                detail: submittedTrips.length == 1 ? '1 trip' : '${submittedTrips.length} trips',
+                color: tripStatusColor(context, 'In-process'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  final String label;
+  final String amount;
+  final String detail;
+  final Color color;
+
+  const _SummaryItem({
+    required this.label,
+    required this.amount,
+    required this.detail,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header - clickable to expand/collapse
-          InkWell(
-            onTap: () => onExpansionChanged(!isExpanded),
-            borderRadius: BorderRadius.circular(AppDesign.itemBorderRadius),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(AppDesign.itemBorderRadius),
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    statusLabel,
-                    style: AppTextStyles.bodyLargeOf(context).copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                  const Gap(8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(100),
-                    ),
-                    child: Text(
-                      trips.length.toString(),
-                      style: AppTextStyles.bodySmallOf(context).copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    isExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: color,
-                    size: 24,
-                  ),
-                ],
+          Text(
+            label,
+            style: AppTextStyles.captionOf(context),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const Gap(4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              style: AppTextStyles.headline2Of(context).copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
             ),
           ),
-          // Content - animated expand/collapse with smooth vertical animation
-          AnimatedSize(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            child: isExpanded
-                ? Padding(
-                    padding: const EdgeInsets.only(top: AppDesign.smallSpacing),
-                    child: Column(
-                      children: trips.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final trip = entry.value;
-                        final isLast = index == trips.length - 1;
-                        return TripCard(
-                          trip: trip,
-                          index: startIndex + index,
-                          showStatusBadge: false,
-                          margin: isLast ? EdgeInsets.zero : null,
-                        )
-                            .animate()
-                            .fadeIn(duration: 400.ms, delay: (50 * index).ms)
-                            .slideX(begin: 0.1, end: 0);
-                      }).toList(),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
+          Text(detail, style: AppTextStyles.captionOf(context)),
         ],
       ),
     );

@@ -2,129 +2,175 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
-import '../../models/trip.dart';
-import '../trip_details/trip_details_screen.dart';
+
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/theme/app_icons.dart';
-import '../../core/theme/premium_icon.dart';
+import '../../models/trip.dart';
 import '../../providers/trip_provider.dart';
-import 'package:flutter/foundation.dart';
+import '../trip_details/trip_details_screen.dart';
 
-class TripCard extends ConsumerStatefulWidget {
+/// One colour per trip status, used everywhere on the home screen:
+/// Active = primary blue, Submitted = amber (awaiting payment),
+/// Settled = green.
+Color tripStatusColor(BuildContext context, String status) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  switch (status) {
+    case 'In-process':
+      return dark ? AppDesign.warningDark : const Color(0xFFB45309);
+    case 'Settled':
+      return dark ? AppDesign.successDark : const Color(0xFF047857);
+    default:
+      return Theme.of(context).colorScheme.primary;
+  }
+}
+
+String tripStatusLabel(String status) {
+  switch (status) {
+    case 'In-process':
+      return 'Submitted';
+    case 'Settled':
+      return 'Settled';
+    default:
+      return 'Active';
+  }
+}
+
+final NumberFormat _inr = NumberFormat.currency(
+  locale: 'en_IN',
+  symbol: '₹',
+  decimalDigits: 0,
+);
+
+String formatInr(double amount) => _inr.format(amount);
+
+/// "1–6 Dec 2026 · 6 days", "28 Nov – 3 Dec 2026 · 6 days",
+/// "From 1 Dec 2026 · ongoing".
+String formatTripDates(DateTime start, DateTime? end) {
+  if (end == null) return 'From ${DateFormat('d MMM yyyy').format(start)} · ongoing';
+  final days = DateTime(end.year, end.month, end.day)
+          .difference(DateTime(start.year, start.month, start.day))
+          .inDays +
+      1;
+  final String range;
+  if (start.year == end.year && start.month == end.month) {
+    range = start.day == end.day
+        ? DateFormat('d MMM yyyy').format(start)
+        : '${start.day}–${DateFormat('d MMM yyyy').format(end)}';
+  } else if (start.year == end.year) {
+    range = '${DateFormat('d MMM').format(start)} – ${DateFormat('d MMM yyyy').format(end)}';
+  } else {
+    range = '${DateFormat('d MMM yyyy').format(start)} – ${DateFormat('d MMM yyyy').format(end)}';
+  }
+  return '$range · ${days == 1 ? '1 day' : '$days days'}';
+}
+
+/// Outlined trip card: name and total, dates, cities, and a footer with the
+/// number of expenses and how many still need a bill.
+class TripCard extends ConsumerWidget {
   final Trip trip;
-  final int? index; // Optional index for alternating colors
-  final bool showStatusBadge; // Show/hide status badge
-  final EdgeInsets? margin; // Optional margin override
+  final int? index;
+  final bool showStatusBadge;
+  final EdgeInsets? margin;
 
   const TripCard({
     super.key,
     required this.trip,
     this.index,
-    this.showStatusBadge = true, // Default to showing badge for backward compatibility
+    this.showStatusBadge = false,
     this.margin,
   });
 
   @override
-  ConsumerState<TripCard> createState() => _TripCardState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final expensesAsync = trip.id == null ? null : ref.watch(expensesProvider(trip.id!));
+    final expenses = expensesAsync?.value;
+    final total = expenses?.fold<double>(0, (sum, e) => sum + e.amount);
+    final count = expenses?.length;
+    final withoutBill = expenses?.where((e) => e.billPaths.isEmpty).length ?? 0;
+    final secondary = AppDesign.textSecondaryOf(context);
+    final warn = tripStatusColor(context, 'In-process');
 
-class _TripCardState extends ConsumerState<TripCard> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final dateFormat = DateFormat('MMM dd, yyyy');
-    final isDark = context.isDarkMode;
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedScale(
-        scale: _isHovered && kIsWeb ? 1.02 : 1.0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          margin: widget.margin ??
-              const EdgeInsets.only(bottom: AppDesign.elementSpacing),
-          decoration: BoxDecoration(
-            color: _getCardBackgroundColor(context, widget.trip),
-            borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-            boxShadow: [
-              BoxShadow(
-                color: _isHovered
-                    ? Colors.black.withValues(alpha: isDark ? 0.25 : 0.08)
-                    : Colors.black.withValues(alpha: isDark ? 0.15 : 0.04),
-                blurRadius: _isHovered ? 20 : 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-            border: Border.all(
-              color: _isHovered
-                  ? AppDesign.primary.withValues(alpha: 0.3)
-                  : AppDesign.borderOf(context),
-            ),
+    return Padding(
+      padding: margin ?? const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppDesign.surfaceElevatedOf(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppDesign.borderOf(context)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => TripDetailsScreen(trip: trip)),
           ),
-          child: InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => TripDetailsScreen(trip: widget.trip),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        trip.name,
+                        style: AppTextStyles.bodyLargeOf(context).copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Gap(12),
+                    Text(
+                      total == null ? '—' : formatInr(total),
+                      style: AppTextStyles.bodyLargeOf(context).copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: (total ?? 0) == 0 ? secondary : null,
+                      ),
+                    ),
+                  ],
                 ),
-              );
-            },
-            borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-            child: Padding(
-              padding: AppDesign.cardPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
+                const Gap(6),
+                _infoLine(context, Icons.calendar_today_outlined,
+                    formatTripDates(trip.startDate, trip.endDate)),
+                if (trip.cities.isNotEmpty) ...[
+                  const Gap(2),
+                  _infoLine(context, Icons.place_outlined, trip.cities.join(', ')),
+                ],
+                const Gap(10),
+                Row(
+                  children: [
+                    Text(
+                      count == null
+                          ? 'Loading…'
+                          : count == 0
+                              ? 'No expenses yet'
+                              : (count == 1 ? '1 expense' : '$count expenses'),
+                      style: AppTextStyles.captionOf(context),
+                    ),
+                    if (withoutBill > 0) ...[
+                      Text('  ·  ', style: AppTextStyles.captionOf(context)),
+                      Flexible(
                         child: Text(
-                          widget.trip.name,
-                          style: AppTextStyles.headline2Of(context).copyWith(
-                            fontSize: 18,
+                          '$withoutBill without bill',
+                          style: AppTextStyles.captionOf(context).copyWith(
+                            color: warn,
+                            fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (widget.showStatusBadge)
-                        _StatusBadge(status: widget.trip.status)
-                      else if (widget.trip.id != null)
-                        _TripTotalAmount(tripId: widget.trip.id!),
                     ],
-                  ),
-                  const Gap(16),
-                  Row(
-                    children: [
-                      _buildInfoItem(
-                        context,
-                        AppIcons.calendar,
-                        '${dateFormat.format(widget.trip.startDate)}${widget.trip.endDate != null ? ' - ${dateFormat.format(widget.trip.endDate!)}' : ''}',
-                      ),
-                    ],
-                  ),
-                  const Gap(8),
-                  Row(
-                    children: [
-                      _buildInfoItem(
-                        context,
-                        AppIcons.location,
-                        widget.trip.cities.isNotEmpty
-                            ? widget.trip.cities.join(', ')
-                            : 'No cities',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    const Spacer(),
+                    if (showStatusBadge) TripStatusPill(status: trip.status),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -132,96 +178,18 @@ class _TripCardState extends ConsumerState<TripCard> {
     );
   }
 
-  /// Get a subtle background color for the card based on trip status in Light and Dark modes
-  Color _getCardBackgroundColor(BuildContext context, Trip trip) {
-    final isDark = context.isDarkMode;
-
-    if (isDark) {
-      switch (trip.status) {
-        case 'Active':
-          return const Color(0xFF1B231F); // subtle neutral dark emerald
-        case 'In-process':
-          return AppDesign.darkSurfaceElevated; // neutral dark charcoal
-        case 'Settled':
-          return AppDesign.darkSurfaceElevated; // neutral dark charcoal
-        default:
-          return AppDesign.darkSurfaceElevated;
-      }
-    } else {
-      switch (trip.status) {
-        case 'Active':
-          return const Color(0xFFF6FEF9);
-        case 'In-process':
-          return const Color(0xFFF7F9FD);
-        case 'Settled':
-          return const Color(0xFFF8F9FA);
-        default:
-          return const Color(0xFFFAFBFC);
-      }
-    }
-  }
-
-  Widget _buildInfoItem(BuildContext context, String svgPath, String text) {
-    final textColor = AppDesign.textSecondaryOf(context);
-
-    return Expanded(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PremiumIcon(
-            svgPath: svgPath,
-            size: 16,
-            color: textColor,
-          ),
-          const Gap(8),
-          Flexible(
-            child: Text(
-              text,
-              style: AppTextStyles.bodyMediumOf(context).copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: textColor,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TripTotalAmount extends ConsumerWidget {
-  final int tripId;
-
-  const _TripTotalAmount({required this.tripId});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final totalAmount = ref.watch(tripTotalAmountProvider(tripId));
-    final isZero = totalAmount == 0.0;
-
-    // Use textSecondary for zero, default primary text for non-zero
-    final amountColor = isZero ? AppDesign.textSecondaryOf(context) : null;
-
+  Widget _infoLine(BuildContext context, IconData icon, String text) {
+    final color = AppDesign.textSecondaryOf(context);
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '₹',
-          style: AppTextStyles.headline2Of(context).copyWith(
-            fontSize: 16,
-            color: amountColor ?? AppDesign.textPrimaryOf(context),
-          ),
-        ),
-        const Gap(4),
-        Text(
-          NumberFormat('#,##,##0').format(totalAmount),
-          style: AppTextStyles.headline2Of(context).copyWith(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: amountColor,
+        Icon(icon, size: 14, color: color),
+        const Gap(6),
+        Expanded(
+          child: Text(
+            text,
+            style: AppTextStyles.bodyMediumOf(context).copyWith(fontSize: 13, color: color),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
@@ -229,39 +197,24 @@ class _TripTotalAmount extends ConsumerWidget {
   }
 }
 
-class _StatusBadge extends StatelessWidget {
+class TripStatusPill extends StatelessWidget {
   final String status;
-  const _StatusBadge({required this.status});
+  const TripStatusPill({super.key, required this.status});
 
   @override
   Widget build(BuildContext context) {
-    final Color color;
-    switch (status) {
-      case 'Active':
-        color = AppDesign.success;
-        break;
-      case 'In-process':
-        color = AppDesign.primary;
-        break;
-      case 'Settled':
-        color = AppDesign.textSecondaryOf(context);
-        break;
-      default:
-        color = AppDesign.textSecondaryOf(context);
-    }
-
+    final color = tripStatusColor(context, status);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(100),
       ),
       child: Text(
-        status,
-        style: AppTextStyles.bodySmallOf(context).copyWith(
-          fontWeight: FontWeight.w700,
+        tripStatusLabel(status),
+        style: AppTextStyles.captionOf(context).copyWith(
           color: color,
-          letterSpacing: 0.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
