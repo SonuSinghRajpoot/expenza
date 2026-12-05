@@ -14,7 +14,7 @@ import '../../providers/user_provider.dart';
 import '../../core/services/export_service.dart';
 import '../../core/services/export_notification_service.dart';
 
-import '../dashboard/widgets/trip_form_dialog.dart';
+import '../dashboard/widgets/trip_form_sheet.dart';
 import '../expense_form/expense_form.dart';
 import '../../widgets/share_sheets.dart';
 import '../expense_form/expense_detail_view.dart';
@@ -601,10 +601,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   }
 
   Future<void> _showEditDialog(BuildContext context) async {
-    final updatedTrip = await showDialog<Trip>(
-      context: context,
-      builder: (ctx) => TripFormDialog(trip: _trip),
-    );
+    final updatedTrip = await showTripFormSheet(context, trip: _trip);
 
     if (updatedTrip != null) {
       setState(() {

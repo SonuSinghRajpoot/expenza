@@ -177,3 +177,14 @@ Share a file → **Add to Existing Expense** (use a trip with several expenses).
 | N4 | Pick a category, then a sub-category. | The list narrows; the button shows **Filters (n)**; **Clear filters** resets. | [ ] |
 | N5 | Turn on **Show expenses without a bill first**. | A "Without a bill" group appears at the top. | [ ] |
 | N6 | Tap a row. | That expense opens in edit mode with the shared bills added (section M). | [ ] |
+
+## O. New / Edit Trip sheet
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| O1 | Expenses tab → add a trip. | A **bottom sheet** (not a dialog): **Trip name**, **Trip dates**, "End date not decided yet", and **Cancel / Create Trip**. No city field. | [ ] |
+| O2 | Tap **Create Trip** with an empty name. | "Enter a trip name". | [ ] |
+| O3 | Tap **Trip dates**. | Android's date-range picker; the field shows "start → end" and "N days". | [ ] |
+| O4 | Turn on **End date not decided yet**. | The field shows "From …"; tapping it picks only a start date. The trip saves with no end date. | [ ] |
+| O5 | Add an expense in a new trip and choose a city. | The city list still offers all Indian cities; after saving, the trip card shows that city. | [ ] |
+| O6 | Open a trip with expenses → ⋮ → **Edit Trip**; move the start date after an expense. Save. | A message: "N expenses are outside these dates (…)". Nothing is saved until the dates include them. | [ ] |
+| O7 | Edit a trip and save valid dates. | Name and dates update; its cities are unchanged. | [ ] |

@@ -6,7 +6,7 @@ import 'package:gap/gap.dart';
 import '../../providers/trip_provider.dart';
 import '../../models/trip.dart';
 import 'trip_card.dart';
-import 'widgets/trip_form_dialog.dart';
+import 'widgets/trip_form_sheet.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/services/error_handler.dart';
@@ -236,7 +236,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   }
 
   void _showAddTripDialog(BuildContext context, WidgetRef ref) {
-    showDialog(context: context, builder: (ctx) => const TripFormDialog());
+    showTripFormSheet(context);
   }
 }
 
