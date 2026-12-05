@@ -545,10 +545,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.addedBillPaths.isNotEmpty) ...[
-                  _buildAddedBillsNotice(),
-                  const Gap(20),
-                ],
                 _buildSectionHeader('Amount'),
                 _buildAmountField(),
                 const Gap(24),
@@ -1026,36 +1022,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
           suffixIcon: const Icon(Icons.calendar_month_outlined),
         ),
         child: Text(text, style: AppTextStyles.bodyLargeOf(context)),
-      ),
-    );
-  }
-
-  /// Tells the user the shared bills are added but not yet saved.
-  Widget _buildAddedBillsNotice() {
-    final primary = Theme.of(context).colorScheme.primary;
-    final count = widget.addedBillPaths.length;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: primary.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-        border: Border.all(color: primary.withValues(alpha: 0.30)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.attach_file_rounded, color: primary, size: 20),
-          const Gap(10),
-          Expanded(
-            child: Text(
-              '$count shared ${count == 1 ? 'bill was' : 'bills were'} added to '
-              'Evidence below. Tap Save Expense to keep '
-              '${count == 1 ? 'it' : 'them'}, or \u2715 to cancel if this '
-              'is the wrong expense (or tap Cancel).',
-              style: AppTextStyles.bodyMediumOf(context),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -126,7 +126,7 @@ void main() {
       tester,
       screen: ExpenseFormScreen(tripId: 1, expense: expense, addedBillPaths: [file.path]),
     );
-    expect(find.textContaining('1 shared bill was added'), findsOneWidget);
+    expect(find.textContaining('shared bill'), findsNothing); // no note
     expect(find.text('Edit Expense'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));

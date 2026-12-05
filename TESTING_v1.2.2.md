@@ -161,7 +161,7 @@ Open a trip → **Add Expense** → **Manual Entry**, and also edit an existing 
 ## M. Add to Existing Expense: review before saving
 | # | Steps | Expected | ✔ |
 |---|---|---|---|
-| M1 | Share a photo or PDF → **Add to Existing Expense** → pick an expense. | It opens in **Edit Expense** with the new bills in Evidence and a note at the top: "… shared bill(s) added … Tap Save Expense to keep, or ✕ to cancel". | [ ] |
+| M1 | Share a photo or PDF → **Add to Existing Expense** → pick an expense. | It opens in **Edit Expense** with the new bills in Evidence (no extra note). | [ ] |
 | M2 | Tap **Save Expense**. | Closes; "Added N bills to …"; opening the expense again shows the bills. | [ ] |
 | M3 | Repeat M1, then tap **✕** (or Back) without changing anything. | Closes at once; "Cancelled. … was not changed."; the expense has only its old bills. | [ ] |
 | M4 | Repeat M1, change the amount, then tap ✕. | "Discard changes?"; **Discard** leaves the expense unchanged. | [ ] |
