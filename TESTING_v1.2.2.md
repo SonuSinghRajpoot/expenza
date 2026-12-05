@@ -139,3 +139,21 @@ Open a trip → **Add Expense** → **Manual Entry** (and also edit an existing 
 | K8 | Tap Amount and use the keyboard's **Next** key. | It moves to Pax (when shown), then Notes; Notes shows **Done**. | [ ] |
 | K9 | Rotate the phone to landscape (or use large text). | Head, Sub Head and City fields fill the width, and their menus line up with the fields. | [ ] |
 | K10 | Turn on **TalkBack** and touch a bill thumbnail and its red ✕. | It reads "Bill image 1 of 2. Tap to view" and "Remove bill 1 of 2". The ✕ is easy to hit. | [ ] |
+
+## L. Expense form redesign
+Open a trip → **Add Expense** → **Manual Entry**, and also edit an existing expense.
+
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| L1 | Open a new manual expense. | Sections in order: **Amount · Category · When & where · Notes · Evidence**. The keyboard opens on the large **₹ Amount** field. | [ ] |
+| L2 | Type `123456.5` in Amount. | The helper under the field shows **₹1,23,456.50**. | [ ] |
+| L3 | Look at Category. | Six head chips with icons (Travel … Subscription). Tapping one shows its sub-head chips with icons; only one can be selected. | [ ] |
+| L4 | Tap Save without picking a sub-head. | "Choose a sub-head" appears under the chips. | [ ] |
+| L5 | Tap the **Date** field. | Android's standard date picker; dates outside the trip are greyed out; the pencil icon lets you type the date. | [ ] |
+| L6 | Turn on **Spans multiple days**, then tap the field. | A date-range picker; the field shows "start → end" and "N days". Turning the switch off goes back to one date. | [ ] |
+| L7 | Choose **Accommodation**. | No switch; the field is **Check-in → Check-out** with "N nights", using the range picker. | [ ] |
+| L8 | Evidence with no bills yet. | "Add a photo or PDF of the bill." and three buttons: **Scan · Gallery · PDF**. | [ ] |
+| L9 | Add 3 images (Scan, Gallery and a PDF). | Larger thumbnails in a scrolling strip, each with a page badge (1/3, 2/3, 3/3) and a red ✕; tap opens the viewer. | [ ] |
+| L10 | **Gallery** → pick several photos at once. | All are added. **PDF** follows the page limit (section J). | [ ] |
+| L11 | Edit an older expense with different start and end dates. | It opens with the multi-day range shown; saving keeps both dates. | [ ] |
+| L12 | AI-Scan a hotel bill (via share or the trip's Add Expense). | Head chip = Accommodation, the range is filled from the bill, and the amount is not autofocused. | [ ] |

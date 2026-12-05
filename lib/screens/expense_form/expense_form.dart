@@ -21,6 +21,7 @@ import '../../core/utils/permission_utils.dart';
 import '../../core/utils/indian_city_resolver.dart';
 import '../../core/utils/remark_builder.dart';
 import '../../core/services/pdf_import.dart';
+import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
@@ -79,6 +80,24 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   bool _isDirty = false;
   bool _allowPop = false;
 
+  /// Shows the end date (date range) for expenses spanning several days.
+  /// Accommodation always has a check-in / check-out range.
+  bool _isMultiDay = false;
+  bool get _showEndDate => _isMultiDay || _selectedHead == 'Accommodation';
+
+  static final NumberFormat _inrFormat = NumberFormat.currency(
+    locale: 'en_IN',
+    symbol: '₹',
+    decimalDigits: 2,
+  );
+
+  /// The amount field gets the keyboard straight away for a new manual
+  /// expense; AI-scanned and edited expenses already have one.
+  bool get _autofocusAmount =>
+      widget.expense == null &&
+      widget.initialData?['autoAnalyze'] != true &&
+      widget.initialData?['aiResult'] == null;
+
   /// Amount: digits with at most one decimal point and two decimals, so
   /// values like "1.2.3" can't be typed (they used to crash Save).
   static final TextInputFormatter _amountFormatter =
@@ -111,6 +130,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _startDate = widget.expense!.startDate;
       _endDate = widget.expense!.endDate;
       _billPaths = List<String>.from(widget.expense!.billPaths);
+      _isMultiDay = !_isSameDay(_startDate, _endDate);
     } else if (widget.initialData != null) {
       final data = widget.initialData!;
 
@@ -226,6 +246,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _endDate = trip != null ? _clampDateToTripRange(endDate, trip) : endDate;
       if (_endDate.isBefore(_startDate)) _endDate = _startDate;
     }
+    _isMultiDay = !_isSameDay(_startDate, _endDate);
 
     final head = result['head'] as String?;
     if (head != null) {
@@ -310,6 +331,22 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _allowPop = true;
       Navigator.of(context).pop();
     }
+  }
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// Selecting a head resets the sub-head and makes sure Pax has a value.
+  void _selectHead(String head) {
+    setState(() {
+      _selectedHead = head;
+      _selectedSubHead = null;
+      if (_showPaxField) {
+        final n = int.tryParse(_paxController.text);
+        if (n == null || n < 1) _paxController.text = '1';
+      }
+    });
+    _refreshRemark();
   }
 
   void _setPax(int value) {
@@ -459,7 +496,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   Widget build(BuildContext context) {
     final tripsAsync = ref.watch(tripListProvider);
     final trip = tripsAsync.maybeWhen(
-      data: (trips) => trips.firstWhere((t) => t.id == widget.tripId),
+      data: (trips) => trips.firstWhereOrNull((t) => t.id == widget.tripId),
       orElse: () => null,
     );
     final tripCities = trip?.cities ?? [];
@@ -493,100 +530,30 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildDropdown(
-                  key: ValueKey('head_$_selectedHead'),
-                  label: 'Expense Head',
-                  value: _selectedHead,
-                  items: ExpenseConstants.heads,
-                  onChanged: (val) {
-                    setState(() {
-                      _selectedHead = val!;
-                      _selectedSubHead = null; // Reset subhead
-                      final showPax = val == 'Accommodation' ||
-                          val == 'Travel' ||
-                          val == 'Food';
-                      if (showPax) {
-                        final n = int.tryParse(_paxController.text);
-                        if (_paxController.text.isEmpty ||
-                            n == null ||
-                            n < 1) {
-                          _paxController.text = '1';
-                        }
-                      }
-                    });
-                    _refreshRemark();
-                  },
-                  // Validate the state value, not the FormField's own copy,
-                  // which goes stale when the AI fills the form.
-                  validator: (_) => _selectedHead.isEmpty ? 'Required' : null,
-                ),
-                const Gap(16),
-                if (ExpenseConstants.subHeads[_selectedHead] != null)
-                  _buildDropdown(
-                    // Keyed on the value too, so an AI-filled sub-head is shown
-                    // and validated even when the head did not change.
-                    key: ValueKey('subhead_${_selectedHead}_$_selectedSubHead'),
-                    label: 'Sub Head',
-                    value: _selectedSubHead,
-                    items: ExpenseConstants.subHeads[_selectedHead]!,
-                    onChanged: (val) {
-                      setState(() => _selectedSubHead = val);
-                      _refreshRemark();
-                    },
-                    validator: (_) =>
-                        (_selectedSubHead == null || _selectedSubHead!.isEmpty)
-                        ? 'Required'
-                        : null,
-                  ),
-                if (ExpenseConstants.subHeads[_selectedHead] != null)
+                _buildSectionHeader('Amount'),
+                _buildAmountField(),
+                const Gap(24),
+                _buildSectionHeader('Category'),
+                _buildCategorySection(),
+                if (_showPaxField) ...[
                   const Gap(16),
-                _buildDatePicker(
-                  label: 'Start Date',
-                  date: _startDate,
-                  onTap: () => _pickDate(true),
-                ),
-                const Gap(16),
-                _buildDatePicker(
-                  label: 'End Date',
-                  date: _endDate,
-                  onTap: () => _pickDate(false),
-                ),
+                  _buildPaxStepper(),
+                ],
+                const Gap(24),
+                _buildSectionHeader('When & where'),
+                _buildDateSection(),
                 const Gap(16),
                 if (_selectedHead == 'Travel') ...[
                   _buildCityDropdown(tripCities, true),
                   const Gap(16),
                   _buildCityDropdown(tripCities, false),
-                ] else ...[
+                ] else
                   _buildCityDropdown(tripCities, true),
-                ],
-                const Gap(16),
-                TextFormField(
-                  controller: _amountController,
-                  decoration: _inputDecoration('Amount', prefix: '₹ '),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  textInputAction: _showPaxField
-                      ? TextInputAction.next
-                      : TextInputAction.done,
-                  inputFormatters: [_amountFormatter],
-                  validator: (val) {
-                    final text = val?.trim() ?? '';
-                    if (text.isEmpty) return 'Required';
-                    final amount = double.tryParse(text);
-                    if (amount == null) return 'Enter a valid amount';
-                    if (amount <= 0) return 'Amount must be more than 0';
-                    return null;
-                  },
-                ),
-                if (_showPaxField) ...[
-                  const Gap(16),
-                  _buildPaxStepper(),
-                ],
-                const Gap(16),
+                const Gap(24),
+                _buildSectionHeader('Notes'),
                 TextFormField(
                   controller: _notesController,
-                  decoration: _inputDecoration('Notes (Optional)').copyWith(
+                  decoration: _inputDecoration('Notes (optional)').copyWith(
                     helperText: _remarkIsAuto
                         ? 'Filled automatically from the details above'
                         : null,
@@ -594,9 +561,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   maxLines: 2,
                   textInputAction: TextInputAction.done,
                 ),
-                const Gap(16),
+                const Gap(24),
                 _buildSectionHeader('Evidence'),
-                _buildEvidenceList(),
+                _buildEvidenceSection(),
                 const Gap(16),
               ],
             ),
@@ -643,7 +610,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       controller: _paxController,
       textAlign: TextAlign.center,
       keyboardType: TextInputType.number,
-      textInputAction: TextInputAction.next,
+      textInputAction: TextInputAction.done,
       inputFormatters: [
         FilteringTextInputFormatter.digitsOnly,
         LengthLimitingTextInputFormatter(3),
@@ -842,81 +809,175 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     return true;
   }
 
-  Widget _buildDropdown({
-    Key? key,
-    required String label,
-    required String? value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-    String? Function(String?)? validator,
-  }) {
-    return FormField<String>(
-      key: key,
-      initialValue: value,
-      validator: validator,
-      builder: (state) {
-        return DropdownMenu<String>(
-          expandedInsets: EdgeInsets.zero,
-          initialSelection: value,
-          errorText: state.errorText,
-          label: Text(label),
-          onSelected: (newValue) {
-            onChanged(newValue);
-            state.didChange(newValue);
-          },
-          inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: AppDesign.surfaceElevatedOf(context),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 8,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: AppDesign.borderOf(context)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: AppDesign.borderOf(context)),
-            ),
-          ),
-          textStyle: AppTextStyles.bodyLargeOf(context),
-          menuStyle: MenuStyle(
-            backgroundColor: WidgetStateProperty.all(AppDesign.surfaceElevatedOf(context)),
-            shape: WidgetStateProperty.all(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            elevation: WidgetStateProperty.all(8),
-          ),
-          dropdownMenuEntries: items
-              .map(
-                (e) => DropdownMenuEntry<String>(
-                  value: e,
-                  label: e,
-                  style: MenuItemButton.styleFrom(
-                    textStyle: AppTextStyles.bodyLargeOf(context),
-                  ),
-                ),
-              )
-              .toList(),
-        );
+  /// Large amount at the top, with the value shown in Indian format.
+  Widget _buildAmountField() {
+    final amount = double.tryParse(_amountController.text.trim());
+    final bigStyle = AppTextStyles.headline1Of(context).copyWith(
+      fontSize: 32,
+      fontWeight: FontWeight.w700,
+    );
+    return TextFormField(
+      controller: _amountController,
+      autofocus: _autofocusAmount,
+      style: bigStyle,
+      decoration: _inputDecoration('Amount').copyWith(
+        prefixText: '₹ ',
+        prefixStyle: bigStyle,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        helperText: amount != null && amount > 0
+            ? _inrFormat.format(amount)
+            : 'Total paid, after any discounts',
+      ),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.done,
+      inputFormatters: [_amountFormatter],
+      onChanged: (_) => setState(() {}), // refresh the formatted helper
+      validator: (val) {
+        final text = val?.trim() ?? '';
+        if (text.isEmpty) return 'Required';
+        final value = double.tryParse(text);
+        if (value == null) return 'Enter a valid amount';
+        if (value <= 0) return 'Amount must be more than 0';
+        return null;
       },
+    );
+  }
+
+  /// Head and sub-head as chips with their icons; all options visible.
+  Widget _buildCategorySection() {
+    final subHeads = ExpenseConstants.subHeads[_selectedHead] ?? const <String>[];
+    final primary = Theme.of(context).colorScheme.primary;
+
+    Widget chip({
+      required String label,
+      required IconData icon,
+      required bool selected,
+      required VoidCallback onSelected,
+    }) {
+      return ChoiceChip(
+        avatar: Icon(icon, size: 18, color: selected ? primary : null),
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => onSelected(),
+      );
+    }
+
+    return FormField<String>(
+      key: ValueKey('category_$_selectedHead'),
+      validator: (_) =>
+          subHeads.isNotEmpty && _selectedSubHead == null ? 'Choose a sub-head' : null,
+      builder: (state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final head in ExpenseConstants.heads)
+                chip(
+                  label: head,
+                  icon: getExpenseIcon(head, null),
+                  selected: head == _selectedHead,
+                  onSelected: () {
+                    if (head != _selectedHead) _selectHead(head);
+                  },
+                ),
+            ],
+          ),
+          if (subHeads.isNotEmpty) ...[
+            const Gap(16),
+            Text('Sub-head', style: AppTextStyles.captionOf(context)),
+            const Gap(8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final sub in subHeads)
+                  chip(
+                    label: sub,
+                    icon: getExpenseIcon(_selectedHead, sub),
+                    selected: sub == _selectedSubHead,
+                    onSelected: () {
+                      setState(() => _selectedSubHead = sub);
+                      _refreshRemark();
+                      state.validate();
+                    },
+                  ),
+              ],
+            ),
+          ],
+          if (state.hasError)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                state.errorText!,
+                style: AppTextStyles.bodySmallOf(context).copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// One date, or a date range for multi-day expenses (always for
+  /// Accommodation: check-in to check-out).
+  Widget _buildDateSection() {
+    final format = DateFormat('EEE, d MMM yyyy');
+    final isStay = _selectedHead == 'Accommodation';
+    final days = _endDate.difference(_startDate).inDays;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_showEndDate)
+          _buildDatePicker(
+            label: isStay ? 'Check-in → Check-out' : 'Dates',
+            text: '${format.format(_startDate)}  →  ${format.format(_endDate)}',
+            helper: isStay
+                ? (days == 1 ? '1 night' : '$days nights')
+                : (days + 1 == 1 ? '1 day' : '${days + 1} days'),
+            onTap: _pickDateRange,
+          )
+        else
+          _buildDatePicker(
+            label: 'Date',
+            text: format.format(_startDate),
+            onTap: _pickSingleDate,
+          ),
+        if (!isStay)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Spans multiple days',
+              style: AppTextStyles.bodyMediumOf(context),
+            ),
+            value: _isMultiDay,
+            onChanged: (value) => setState(() {
+              _isMultiDay = value;
+              if (!value) _endDate = _startDate;
+            }),
+          ),
+      ],
     );
   }
 
   Widget _buildDatePicker({
     required String label,
-    required DateTime date,
+    required String text,
+    String? helper,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
       child: InputDecorator(
-        decoration: _inputDecoration(label),
-        child: Text(
-          DateFormat('dd MMM yyyy').format(date),
-          style: AppTextStyles.bodyLargeOf(context),
+        decoration: _inputDecoration(label).copyWith(
+          helperText: helper,
+          suffixIcon: const Icon(Icons.calendar_month_outlined),
         ),
+        child: Text(text, style: AppTextStyles.bodyLargeOf(context)),
       ),
     );
   }
@@ -953,162 +1014,65 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     return clamped;
   }
 
-  /// Returns a valid date for the date picker.
-  /// If currentDate is within trip range, returns it.
-  /// Otherwise, returns the nearest valid date (today if within range, otherwise trip start date or end date).
-  DateTime _getValidInitialDate(DateTime currentDate, bool isStart, Trip trip) {
-    // Normalize dates to date-only for comparison
-    final currentDateOnly = DateTime(
-      currentDate.year,
-      currentDate.month,
-      currentDate.day,
-    );
-    final tripStartOnly = DateTime(
-      trip.startDate.year,
-      trip.startDate.month,
-      trip.startDate.day,
-    );
-    final tripEndOnly = trip.endDate != null
-        ? DateTime(
-            trip.endDate!.year,
-            trip.endDate!.month,
-            trip.endDate!.day,
-          )
-        : null;
-    
-    // Check if current date is within trip range
-    if (currentDateOnly.compareTo(tripStartOnly) >= 0) {
-      if (tripEndOnly == null || currentDateOnly.compareTo(tripEndOnly) <= 0) {
-        return currentDate;
-      }
-    }
-    
-    // Current date is outside trip range, find nearest valid date
-    final today = DateTime.now();
-    final todayOnly = DateTime(
-      today.year,
-      today.month,
-      today.day,
-    );
-    
-    // If today is within trip range, use today
-    if (todayOnly.compareTo(tripStartOnly) >= 0) {
-      if (tripEndOnly == null || todayOnly.compareTo(tripEndOnly) <= 0) {
-        return today;
-      }
-    }
-    
-    // If today is before trip start, use trip start
-    if (todayOnly.isBefore(tripStartOnly)) {
-      return trip.startDate;
-    }
-    
-    // If today is after trip end (and trip has end date), use trip end
-    if (tripEndOnly != null && todayOnly.isAfter(tripEndOnly)) {
-      return trip.endDate!;
-    }
-    
-    // Fallback to trip start date
-    return trip.startDate;
+  /// Dates the pickers allow: the trip's dates, date-only.
+  (DateTime, DateTime) _dateBounds(Trip? trip) {
+    DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+    final first = trip != null ? day(trip.startDate) : DateTime(2020);
+    var last = trip?.endDate != null
+        ? day(trip!.endDate!)
+        : day(DateTime.now().add(const Duration(days: 730)));
+    if (last.isBefore(first)) last = first;
+    return (first, last);
   }
 
-  Future<void> _pickDate(bool isStart) async {
-    final tripsAsync = ref.read(tripListProvider);
-    final trip = tripsAsync.maybeWhen(
-      data: (trips) => trips.where((t) => t.id == widget.tripId).firstOrNull,
-      orElse: () => null,
-    );
+  static DateTime _clampDay(DateTime d, DateTime first, DateTime last) {
+    final day = DateTime(d.year, d.month, d.day);
+    if (day.isBefore(first)) return first;
+    if (day.isAfter(last)) return last;
+    return day;
+  }
 
-    final DateTime? picked = await showModalBottomSheet<DateTime>(
+  /// Android's standard date picker (calendar, or type the date).
+  Future<void> _pickSingleDate() async {
+    final trip = await _loadTrip();
+    if (!mounted) return;
+    final (first, last) = _dateBounds(trip);
+    final picked = await showDatePicker(
       context: context,
-      backgroundColor: AppDesign.surfaceElevatedOf(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(16),
-        height: 450,
-        child: Column(
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppDesign.borderOf(context),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const Gap(16),
-            Text(
-              isStart ? 'Select Start Date' : 'Select End Date',
-              style: AppTextStyles.headline2Of(context).copyWith(
-                fontSize: 18,
-              ),
-            ),
-            const Gap(8),
-            Expanded(
-              child: Builder(
-                builder: (builderContext) {
-                  final firstDate = trip?.startDate ?? DateTime(2020);
-                  final lastDate = trip?.endDate ?? DateTime(2030);
-                  final initialDate = trip != null
-                      ? _getValidInitialDate(
-                          isStart ? _startDate : _endDate,
-                          isStart,
-                          trip,
-                        )
-                      : (isStart ? _startDate : _endDate);
-                  
-                  // Ensure initialDate is within the valid range
-                  final validInitialDate = initialDate.isBefore(firstDate)
-                      ? firstDate
-                      : (initialDate.isAfter(lastDate) ? lastDate : initialDate);
-                  
-                  return CalendarDatePicker(
-                    initialDate: validInitialDate,
-                    firstDate: firstDate,
-                    lastDate: lastDate,
-                    onDateChanged: (date) {
-                      Navigator.pop(ctx, date);
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+      initialDate: _clampDay(_startDate, first, last),
+      firstDate: first,
+      lastDate: last,
+      helpText: 'Expense date',
     );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _startDate = picked;
+      _endDate = picked;
+    });
+  }
 
-    if (picked != null && trip != null) {
-      setState(() {
-        if (isStart) {
-          // Clamp start date to trip range
-          DateTime clampedStart = picked;
-          if (clampedStart.isBefore(trip.startDate)) {
-            clampedStart = trip.startDate;
-          }
-          if (trip.endDate != null && clampedStart.isAfter(trip.endDate!)) {
-            clampedStart = trip.endDate!;
-          }
-          _startDate = clampedStart;
-          // Smart Logic: Automatically update end date to start date
-          _endDate = clampedStart;
-        } else {
-          // Clamp end date to trip range
-          DateTime clampedEnd = picked;
-          if (clampedEnd.isBefore(trip.startDate)) {
-            clampedEnd = trip.startDate;
-          }
-          if (trip.endDate != null && clampedEnd.isAfter(trip.endDate!)) {
-            clampedEnd = trip.endDate!;
-          }
-          _endDate = clampedEnd;
-          // If end is before start, move start
-          if (_endDate.isBefore(_startDate)) _startDate = _endDate;
-        }
-      });
-    }
+  /// Android's standard date-range picker for multi-day expenses.
+  Future<void> _pickDateRange() async {
+    final trip = await _loadTrip();
+    if (!mounted) return;
+    final (first, last) = _dateBounds(trip);
+    final start = _clampDay(_startDate, first, last);
+    var end = _clampDay(_endDate, first, last);
+    if (end.isBefore(start)) end = start;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: first,
+      lastDate: last,
+      initialDateRange: DateTimeRange(start: start, end: end),
+      helpText: _selectedHead == 'Accommodation'
+          ? 'Check-in and check-out'
+          : 'Expense dates',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _startDate = picked.start;
+      _endDate = picked.end;
+    });
   }
 
   Future<void> _deleteExpense() async {
@@ -1151,6 +1115,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   Future<void> _saveExpense() async {
+    if (!_showEndDate) _endDate = _startDate;
     final tripForCities = await _loadTrip();
     if (!await _confirmUnknownCities(tripForCities?.cities ?? const [])) return;
     if (!mounted) return;
@@ -1397,53 +1362,104 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     }
   }
 
-  Widget _buildEvidenceList() {
+  /// Bill images in a scrolling strip, with Scan / Gallery / PDF buttons.
+  Widget _buildEvidenceSection() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_billPaths.isNotEmpty)
+        if (_billPaths.isNotEmpty) ...[
           SizedBox(
-            height: 120,
-            child: ListView.builder(
+            height: 168,
+            child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _billPaths.length + 1,
-              itemBuilder: (context, index) {
-                if (index == _billPaths.length) {
-                  return _buildAddMoreEvidence();
-                }
-                return _buildEvidenceThumbnail(index);
-              },
-            ),
-          )
-        else
-          GestureDetector(
-            onTap: () => _pickImage(context),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              decoration: AppDesign.cardDecoration(
-                context: context,
-                borderRadius: AppDesign.buttonBorderRadius,
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.add_photo_alternate_outlined,
-                    size: 40,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const Gap(8),
-                  Text(
-                    'Add Evidence (Images or PDF)',
-                    style: AppTextStyles.bodyMediumOf(context).copyWith(
-                      color: AppDesign.textTertiaryOf(context),
-                    ),
-                  ),
-                ],
-              ),
+              itemCount: _billPaths.length,
+              separatorBuilder: (_, _) => const Gap(12),
+              itemBuilder: (context, index) => _buildEvidenceThumbnail(index),
             ),
           ),
+          const Gap(12),
+        ] else ...[
+          Text(
+            'Add a photo or PDF of the bill.',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+              color: AppDesign.textTertiaryOf(context),
+            ),
+          ),
+          const Gap(8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: _evidenceButton(
+                Icons.document_scanner_outlined,
+                'Scan',
+                _addFromScan,
+              ),
+            ),
+            const Gap(8),
+            Expanded(
+              child: _evidenceButton(
+                Icons.photo_library_outlined,
+                'Gallery',
+                _addFromGallery,
+              ),
+            ),
+            const Gap(8),
+            Expanded(
+              child: _evidenceButton(
+                Icons.picture_as_pdf_outlined,
+                'PDF',
+                _addFromPdf,
+              ),
+            ),
+          ],
+        ),
       ],
     );
+  }
+
+  Widget _evidenceButton(IconData icon, String label, VoidCallback onPressed) {
+    return FilledButton.tonalIcon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+        ),
+      ),
+    );
+  }
+
+  /// Document scanner (camera, or import from gallery with cropping).
+  Future<void> _addFromScan() async {
+    final cameraGranted = await PermissionUtils.requestCamera(context);
+    if (!cameraGranted || !mounted) return;
+    final galleryGranted = await PermissionUtils.requestGallery(context);
+    if (!galleryGranted || !mounted) return;
+    final paths = await ImageUtils.scanDocument(context);
+    if (paths.isNotEmpty && mounted) setState(() => _billPaths.addAll(paths));
+  }
+
+  Future<void> _addFromGallery() async {
+    final granted = await PermissionUtils.requestGallery(context);
+    if (!granted || !mounted) return;
+    final paths = await ImageUtils.pickMultipleImagesFromGallery();
+    if (paths.isNotEmpty && mounted) setState(() => _billPaths.addAll(paths));
+  }
+
+  /// Each PDF page becomes an image; large PDFs ask first (page limit).
+  Future<void> _addFromPdf() async {
+    final granted = await PermissionUtils.requestStorageForFiles(context);
+    if (!granted || !mounted) return;
+    final pdfPath = await ImageUtils.pickPdfFile();
+    if (pdfPath == null || !mounted) return;
+    final paths = await PdfImport.toImages(context, [pdfPath]);
+    if (paths != null && paths.isNotEmpty && mounted) {
+      setState(() => _billPaths.addAll(paths));
+    }
   }
 
   Widget _buildEvidenceThumbnail(int index) {
@@ -1451,8 +1467,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     final isPdf = path.toLowerCase().endsWith('.pdf');
 
     return Container(
-      width: 100,
-      margin: const EdgeInsets.only(right: 12),
+      width: 128,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
         border: Border.all(color: AppDesign.borderOf(context)),
@@ -1469,8 +1484,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               borderRadius: BorderRadius.circular(12),
               child: isPdf
                   ? Container(
-                      width: 100,
-                      height: 120,
+                      width: 128,
+                      height: 168,
                       color: AppDesign.error.withValues(alpha: 0.1),
                       child: Center(
                         child: Icon(
@@ -1482,8 +1497,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                     )
                   : _isBillFileMissing(path)
                       ? Container(
-                          width: 100,
-                          height: 120,
+                          width: 128,
+                          height: 168,
                           color: AppDesign.surfaceElevatedOf(context),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -1499,13 +1514,13 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                         )
                       : Image(
                           image: _getImageProvider(path),
-                          width: 100,
-                          height: 120,
+                          width: 128,
+                          height: 168,
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) {
                             return Container(
-                              width: 100,
-                              height: 120,
+                              width: 128,
+                              height: 168,
                               color: AppDesign.surfaceElevatedOf(context),
                               child: Icon(Icons.broken_image, size: 32, color: AppDesign.textTertiaryOf(context)),
                             );
@@ -1513,6 +1528,27 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                         ),
             ),
           ),
+          ),
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${index + 1}/${_billPaths.length}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
           ),
           // 48 dp touch area around the small red badge.
           Positioned(
@@ -1646,117 +1682,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         getImageProvider: _getImageProvider,
         isBillFileMissing: _isBillFileMissing,
       ),
-    );
-  }
-
-  Widget _buildAddMoreEvidence() {
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    return Semantics(
-      button: true,
-      label: 'Add more evidence',
-      excludeSemantics: true,
-      child: GestureDetector(
-      onTap: () => _pickImage(context),
-      child: Container(
-        width: 100,
-        height: 120,
-        decoration: BoxDecoration(
-          color: primaryColor.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: primaryColor.withValues(alpha: 0.25)),
-        ),
-        child: Icon(Icons.add_a_photo_outlined, color: primaryColor),
-      ),
-    ),
-    );
-  }
-
-  Future<void> _pickImage(BuildContext context) async {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Gap(12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppDesign.borderOf(context),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const Gap(12),
-            Text(
-              'Add Evidence',
-              style: AppTextStyles.headline2Of(context).copyWith(
-                fontSize: 18,
-              ),
-            ),
-            const Gap(16),
-            _buildPickerOption(
-              icon: Icons.document_scanner_outlined,
-              label: 'Smart Scan (Camera or Gallery)',
-              onTap: () async {
-                final cameraGranted = await PermissionUtils.requestCamera(context);
-                if (!cameraGranted || !context.mounted) return;
-                final galleryGranted = await PermissionUtils.requestGallery(context);
-                if (!galleryGranted || !ctx.mounted) return;
-                Navigator.pop(ctx);
-                if (!context.mounted) return;
-                final paths = await ImageUtils.scanDocument(context);
-                if (paths.isNotEmpty && mounted) {
-                  setState(() => _billPaths.addAll(paths));
-                }
-              },
-            ),
-            _buildPickerOption(
-              icon: Icons.picture_as_pdf_outlined,
-              label: 'Upload PDF Document',
-              onTap: () async {
-                final granted = await PermissionUtils.requestStorageForFiles(context);
-                if (!granted || !ctx.mounted) return;
-                Navigator.pop(ctx);
-                final pdfPath = await ImageUtils.pickPdfFile();
-                if (pdfPath == null || !mounted) return;
-                // Each page becomes an image; large PDFs ask first (page limit).
-                final paths = await PdfImport.toImages(this.context, [pdfPath]);
-                if (paths != null && paths.isNotEmpty && mounted) {
-                  setState(() => _billPaths.addAll(paths));
-                }
-              },
-            ),
-            const Gap(20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPickerOption({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: primaryColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius + 2),
-        ),
-        child: Icon(icon, color: primaryColor),
-      ),
-      title: Text(
-        label,
-        style: AppTextStyles.bodyMediumOf(context),
-      ),
-      onTap: onTap,
     );
   }
 
