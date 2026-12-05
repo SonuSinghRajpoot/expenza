@@ -130,7 +130,7 @@ Open a trip → **Add Expense** → **Manual Entry** (and also edit an existing 
 | # | Steps | Expected | ✔ |
 |---|---|---|---|
 | K1 | Look at the bottom of the form, with gesture navigation and with 3-button navigation. | The **Save Expense** button sits fully above the system navigation bar, never behind it. | [ ] |
-| K2 | Look at the bottom bar and the top-left corner. | One full-width **Save Expense** button (no Cancel); a **✕** close button at the top left. | [ ] |
+| K2 | Look at the bottom bar and the top-left corner. | **Cancel** (outlined) and **Save Expense** (filled) side by side; a **✕** close button at the top left. Cancel behaves like ✕. | [ ] |
 | K3 | Open the form and press Back / ✕ without changing anything. | The form closes immediately. | [ ] |
 | K4 | Change any field (amount, head, date, notes, add a photo), then press Back, swipe back or tap ✕. | **"Discard changes?"**: **Keep editing** stays; **Discard** closes without saving. | [ ] |
 | K5 | Save or delete an expense. | Closes normally, with no discard prompt. | [ ] |

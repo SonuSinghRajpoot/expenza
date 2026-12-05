@@ -600,19 +600,41 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             child: SizedBox(
-              width: double.infinity,
               height: 52,
-              child: FilledButton(
-                onPressed: _saveExpense,
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+              child: Row(
+                children: [
+                  // Secondary action: same as ✕ / Back (asks before
+                  // discarding changes).
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.maybePop(context),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+                        ),
+                      ),
+                      child: const Text('Cancel', style: TextStyle(fontSize: 16)),
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'Save Expense',
-                  style: TextStyle(fontSize: 16),
-                ),
+                  const Gap(12),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: _saveExpense,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+                        ),
+                      ),
+                      child: const Text(
+                        'Save Expense',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
