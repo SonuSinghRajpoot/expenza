@@ -1426,11 +1426,16 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   Widget _evidenceButton(IconData icon, String label, VoidCallback onPressed) {
+    // Same primary colour family as the selected category chips (the theme's
+    // default tonal colour is the secondary colour, which looked different).
+    final primary = Theme.of(context).colorScheme.primary;
     return FilledButton.tonalIcon(
       onPressed: onPressed,
       icon: Icon(icon, size: 20),
       label: Text(label),
       style: FilledButton.styleFrom(
+        backgroundColor: primary.withValues(alpha: 0.12),
+        foregroundColor: primary,
         minimumSize: const Size.fromHeight(48),
         padding: const EdgeInsets.symmetric(horizontal: 8),
         shape: RoundedRectangleBorder(
