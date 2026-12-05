@@ -77,7 +77,10 @@ void main() {
 
   testWidgets('Accommodation shows a check-in/check-out range', (tester) async {
     await _pumpForm(tester);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Accommodation'));
+    final stay = find.widgetWithText(ChoiceChip, 'Accommodation');
+    await tester.ensureVisible(stay); // chips are one sideways-scrolling row
+    await tester.pumpAndSettle();
+    await tester.tap(stay);
     await tester.pumpAndSettle();
     expect(find.text('Check-in → Check-out'), findsOneWidget);
     expect(find.text('Spans multiple days'), findsNothing);
