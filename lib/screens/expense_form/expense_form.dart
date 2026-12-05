@@ -854,9 +854,16 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       required bool selected,
       required VoidCallback onSelected,
     }) {
+      // Selected: solid primary with white icon and label, so the icon never
+      // blends into the chip background.
+      final onPrimary = Theme.of(context).colorScheme.onPrimary;
       return ChoiceChip(
-        avatar: Icon(icon, size: 18, color: selected ? primary : null),
+        avatar: Icon(icon, size: 18, color: selected ? onPrimary : null),
         label: Text(label),
+        labelStyle: selected
+            ? TextStyle(color: onPrimary, fontWeight: FontWeight.w600)
+            : null,
+        selectedColor: primary,
         selected: selected,
         showCheckmark: false,
         onSelected: (_) => onSelected(),
