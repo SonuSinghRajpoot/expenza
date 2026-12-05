@@ -11,7 +11,7 @@ import 'app_settings.dart';
 /// Turns attachments into images stored in the app: each PDF page becomes one
 /// image, and images are copied as they are.
 ///
-/// A PDF with more pages than the limit in Profile → PDF attachments (default
+/// A PDF with more pages than the limit in Settings › Reports (default
 /// 5) is not converted until the user chooses "Continue anyway", so picking a
 /// huge PDF by mistake can't freeze the app or fill the phone. Pages are
 /// converted one at a time on a background thread, with progress and Cancel.
@@ -96,7 +96,7 @@ class PdfImport {
             'PDFs over $maxPages ${maxPages == 1 ? 'page' : 'pages'} are not '
             'converted automatically so a large file chosen by mistake does '
             'not slow down the app or fill your phone.\n\n'
-            'You can change this limit in Profile → PDF attachments.',
+            'You can change this limit in Settings › Reports.',
           ),
           actions: [
             TextButton(

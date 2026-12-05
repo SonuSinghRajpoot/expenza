@@ -22,13 +22,14 @@ import '../../core/utils/image_utils.dart';
 import '../../core/constants/expense_constants.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/theme/app_icons.dart';
-import '../../core/theme/premium_icon.dart';
 
 import '../../core/services/error_handler.dart';
 import '../../core/utils/permission_utils.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/trip_list_items.dart';
+import '../dashboard/trip_card.dart';
+import '../profile/profile_details_screen.dart';
+import '../profile/settings_widgets.dart';
 import '../../core/services/pdf_import.dart';
 import '../../widgets/progress_dialog.dart';
 
@@ -47,323 +48,809 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   void initState() {
     super.initState();
     _trip = widget.trip;
+    _scroll.addListener(_onScroll);
+  }
+
+  final ScrollController _scroll = ScrollController();
+  bool _fabExtended = true;
+
+  /// Show only expenses that still need a bill (from the readiness line).
+  bool _onlyWithoutBill = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final extended = !_scroll.hasClients || _scroll.offset < 24;
+    if (extended != _fabExtended) setState(() => _fabExtended = extended);
   }
 
   @override
   Widget build(BuildContext context) {
     final expensesAsync = ref.watch(expensesProvider(_trip.id!));
     final advancesAsync = ref.watch(advancesProvider(_trip.id!));
-    final dateFormat = DateFormat('MMM dd, yyyy');
+    final expenses = expensesAsync.value;
+    final advances = advancesAsync.value ?? const <Advance>[];
+    final isActive = _trip.status == 'Active';
+    final withoutBill = expenses?.where((e) => e.billPaths.isEmpty).length ?? 0;
+    if (withoutBill == 0 && _onlyWithoutBill) _onlyWithoutBill = false;
 
     return Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor: AppDesign.surfaceElevatedOf(context),
-        title: Row(
-          children: [
-            PremiumIcon(
-              svgPath: AppIcons.map,
-              size: 24,
-              color: AppDesign.textPrimaryOf(context),
+      body: RefreshIndicator(
+        onRefresh: () => ref.refresh(expensesProvider(_trip.id!).future),
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverAppBar.large(
+              title: Text(
+                _trip.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              backgroundColor: AppDesign.surfaceOf(context),
+              surfaceTintColor: Colors.transparent,
+              actions: [_overflowMenu(context, expensesAsync)],
             ),
-            const Gap(12),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _tripMeta(context),
+                    const Gap(16),
+                    _actionButtons(context, expenses ?? const []),
+                    if (!isActive) ...[const Gap(16), _statusInfoCard(context)],
+                    const Gap(16),
+                    _summaryCard(context, expenses, advances),
+                    if (isActive && withoutBill > 0) ...[
+                      const Gap(8),
+                      _readinessLine(context, withoutBill),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            ...expensesAsync.when(
+              data: (expenses) => _expenseSlivers(context, expenses, advances),
+              loading: () => [
+                const SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate.fixed([
+                      ExpenseCardSkeleton(),
+                      ExpenseCardSkeleton(),
+                      ExpenseCardSkeleton(),
+                    ]),
+                  ),
+                ),
+              ],
+              error: (err, _) => [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text(ErrorHandler.getUserFriendlyMessage(err))),
+                ),
+              ],
+            ),
+            const SliverGap(96), // room for the Add expense button
+          ],
+        ),
+      ),
+      floatingActionButton: isActive
+          ? FloatingActionButton.extended(
+              onPressed: () => _navigateToAddExpense(context),
+              isExtended: _fabExtended,
+              tooltip: 'Add expense',
+              icon: const Icon(Icons.add),
+              label: const Text('Add expense'),
+            )
+          : null,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Header
+
+  Widget _tripMeta(BuildContext context) {
+    final secondary = AppDesign.textSecondaryOf(context);
+    final style = AppTextStyles.bodyMediumOf(context).copyWith(color: secondary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            TripStatusPill(status: _trip.status),
+            const Gap(8),
             Expanded(
               child: Text(
-                _trip.name,
-                style: AppTextStyles.headline2Of(context),
+                formatTripDates(_trip.startDate, _trip.endDate),
+                style: style,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
-        actions: [
-          Builder(
-            builder: (context) => Padding(
-              padding: const EdgeInsets.only(right: AppDesign.appBarActionEndPadding),
-              child: IconButton(
-                icon: PremiumIcon(
-                  svgPath: AppIcons.ellipsisVertical,
-                  size: 24,
-                  color: AppDesign.textPrimaryOf(context),
+        if (_trip.cities.isNotEmpty) ...[
+          const Gap(6),
+          Row(
+            children: [
+              Icon(Icons.place_outlined, size: 16, color: secondary),
+              const Gap(6),
+              Expanded(
+                child: Text(
+                  _trip.cities.join(', '),
+                  style: style,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                onPressed: () => _showActionsMenu(context),
               ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _overflowMenu(BuildContext context, AsyncValue<List<Expense>> expensesAsync) {
+    final canDelete = _canDeleteTrip(expensesAsync);
+    return PopupMenuButton<String>(
+      tooltip: 'More options',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (value) {
+        switch (value) {
+          case 'EDIT':
+            _showEditDialog(context);
+          case 'STATUS':
+            _changeStatus(context);
+          case 'DELETE':
+            _showDeleteTripConfirmation(context);
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'EDIT',
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Edit trip'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'STATUS',
+          child: ListTile(
+            leading: Icon(Icons.swap_horiz),
+            title: Text('Change status'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        if (canDelete)
+          PopupMenuItem(
+            value: 'DELETE',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+              title: Text(
+                'Delete trip',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Main actions, visible: what the trip needs next for its status.
+  Widget _actionButtons(BuildContext context, List<Expense> expenses) {
+    const height = Size.fromHeight(48);
+    final export = FilledButton.tonalIcon(
+      onPressed: () => _showExportSheet(context, expenses),
+      icon: const Icon(Icons.file_download_outlined),
+      label: const Text('Export'),
+      style: FilledButton.styleFrom(minimumSize: height),
+    );
+    switch (_trip.status) {
+      case 'Active':
+        return Row(
+          children: [
+            Expanded(child: export),
+            const Gap(12),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => _submitTrip(context, expenses),
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('Submit trip'),
+                style: FilledButton.styleFrom(minimumSize: height),
+              ),
+            ),
+          ],
+        );
+      case 'In-process':
+        return Row(
+          children: [
+            Expanded(child: export),
+            const Gap(12),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => _markSettled(context),
+                icon: const Icon(Icons.task_alt),
+                label: const Text('Mark settled'),
+                style: FilledButton.styleFrom(minimumSize: height),
+              ),
+            ),
+          ],
+        );
+      default:
+        return export;
+    }
+  }
+
+  /// Submitted / Settled explanation with the next possible step.
+  Widget _statusInfoCard(BuildContext context) {
+    final submitted = _trip.submittedAt == null
+        ? null
+        : DateFormat('d MMM yyyy').format(_trip.submittedAt!);
+    final settled = _trip.status == 'Settled';
+    final color = tripStatusColor(context, _trip.status);
+    final title = settled
+        ? 'Settled'
+        : (submitted != null ? 'Submitted on $submitted' : 'Submitted');
+    final body = settled
+        ? (submitted != null
+            ? 'Submitted on $submitted and reimbursed. Nothing left to do.'
+            : 'Reimbursed. Nothing left to do.')
+        : 'Waiting for reimbursement. Reopen the trip to add or change expenses.';
+    return OutlinedCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(settled ? Icons.verified_outlined : Icons.schedule, color: color),
+          const Gap(16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyles.bodyLargeOf(context).copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
+                const Gap(2),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    body,
+                    style: AppTextStyles.bodyMediumOf(context).copyWith(
+                      color: AppDesign.textSecondaryOf(context),
+                    ),
+                  ),
+                ),
+                if (!settled)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => _showReopenDialog(context),
+                      child: const Text('Reopen'),
+                    ),
+                  )
+                else
+                  const Gap(8),
+              ],
             ),
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(expensesProvider(_trip.id!).future),
-        child: CustomScrollView(
-          slivers: [
-            // Trip Info Line
-            SliverToBoxAdapter(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.screenHorizontalPadding,
-                  vertical: 12,
-                ),
-                color: AppDesign.surfaceOf(context),
-                child: _buildTripInfoLine(dateFormat),
-              ),
-            ),
-            // Header Section
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(
-                  left: AppDesign.screenHorizontalPadding,
-                  right: AppDesign.screenHorizontalPadding,
-                  top: 12,
-                  bottom: AppDesign.sectionSpacing,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildActionButtons(context),
-                    if (_trip.status == 'In-process') const Gap(24),
-                    _buildSummaryCard(context, expensesAsync, ref),
-                    const Gap(24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Expenses and Advances',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: AppDesign.textSecondaryOf(context),
-                                letterSpacing: 1.2,
-                              ),
-                        ),
-                        if (_trip.status == 'Active')
-                          TextButton.icon(
-                            onPressed: () => _showAddAdvanceDialog(context),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Add Advance'),
-                          ),
-                        if (_trip.status == 'In-process' &&
-                            _trip.submittedAt != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppDesign.success.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.check_circle_outline,
-                                  color: AppDesign.success,
-                                  size: 14,
-                                ),
-                                const Gap(4),
-                                Text(
-                                  'Submitted ${dateFormat.format(_trip.submittedAt!)}',
-                                  style: const TextStyle(
-                                    color: AppDesign.success,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (_trip.status == 'Settled')
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.verified_outlined,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  size: 14,
-                                ),
-                                const Gap(4),
-                                Text(
-                                  'Settled${_trip.submittedAt != null ? ' ${dateFormat.format(_trip.submittedAt!)}' : ''}',
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    );
+  }
 
-            // Expenses and Advances List
-            expensesAsync.when(
-              data: (expenses) {
-                return advancesAsync.when(
-                  data: (advances) {
-                    final allItems = <_ListItemWrapper>[];
-                    if (_trip.status == 'Active') {
-                      // Active: expenses first (display_order), then advances by date DESC — so drag reorder applies to expenses
-                      for (final e in expenses) {
-                        allItems.add(_ListItemWrapper.expense(e));
-                      }
-                      final sortedAdv = List<Advance>.from(advances)
-                        ..sort((a, b) => b.date.compareTo(a.date));
-                      for (final a in sortedAdv) {
-                        allItems.add(_ListItemWrapper.advance(a));
-                      }
-                    } else {
-                      // Non-Active: combined, sort by date (most recent first)
-                      for (final e in expenses) {
-                        allItems.add(_ListItemWrapper.expense(e));
-                      }
-                      for (final a in advances) {
-                        allItems.add(_ListItemWrapper.advance(a));
-                      }
-                      allItems.sort((a, b) {
-                        final aDate = a.isExpense ? a.expense!.startDate : a.advance!.date;
-                        final bDate = b.isExpense ? b.expense!.startDate : b.advance!.date;
-                        return bDate.compareTo(aDate);
-                      });
-                    }
+  // ---------------------------------------------------------------------------
+  // Summary and readiness
 
-                    if (allItems.isEmpty) {
-                      return SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.receipt_long_outlined,
-                                size: 64,
-                                color: AppDesign.textTertiaryOf(context),
-                              ),
-                              const Gap(16),
-                              Text(
-                                'No expenses or advances recorded yet',
-                                style: TextStyle(
-                                  color: AppDesign.textTertiaryOf(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
+  Widget _summaryCard(BuildContext context, List<Expense>? expenses, List<Advance> advances) {
+    final spent = expenses?.fold<double>(0, (s, e) => s + e.amount);
+    final advanced = advances.fold<double>(0, (s, a) => s + a.amount);
+    final isActive = _trip.status == 'Active';
+    final count = expenses?.length ?? 0;
+    final showAdvances = advances.isNotEmpty || isActive;
+    final balance = (spent ?? 0) - advanced;
+    final green = tripStatusColor(context, 'Settled');
 
-                    if (_trip.status == 'Active') {
-                      return SliverReorderableList(
-                        itemCount: allItems.length,
-                        onReorderItem: (oldIndex, newIndex) {
-                          final n = expenses.length;
-                          if (oldIndex >= n || oldIndex < 0) return;
-                          int newIdx = newIndex;
-                          if (newIdx >= n) newIdx = n - 1;
-                          if (newIdx < 0) newIdx = 0;
-                          final reordered = List<Expense>.from(expenses);
-                          final e = reordered.removeAt(oldIndex);
-                          reordered.insert(newIdx, e);
-                          ref.read(expensesProvider(_trip.id!).notifier).reorderExpenses(reordered);
-                        },
-                        itemBuilder: (context, index) {
-                          final item = allItems[index];
-                          if (item.isExpense) {
-                            return ReorderableDelayedDragStartListener(
-                              key: ValueKey('expense_${item.expense!.id}'),
-                              index: index,
-                              child: ExpenseListItemWidget(
-                                expense: item.expense!,
-                                onTap: () => _navigateToExpenseDetail(context, item.expense!),
-                              ),
-                            );
-                          } else {
-                            return AdvanceListItemWidget(
-                              key: ValueKey('advance_${item.advance!.id}'),
-                              advance: item.advance!,
-                              onTap: () => _showAdvanceDialog(context, item.advance!),
-                            );
-                          }
-                        },
-                      );
-                    }
-
-                    return SliverList(
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final item = allItems[index];
-                        if (item.isExpense) {
-                          return ExpenseListItemWidget(
-                            key: ValueKey('expense_${item.expense!.id}'),
-                            expense: item.expense!,
-                            onTap: () => _navigateToExpenseDetail(context, item.expense!),
-                          );
-                        } else {
-                          return AdvanceListItemWidget(
-                            key: ValueKey('advance_${item.advance!.id}'),
-                            advance: item.advance!,
-                            onTap: () => _showAdvanceDialog(context, item.advance!),
-                          );
-                        }
-                      }, childCount: allItems.length),
-                    );
-                  },
-                  loading: () => SliverPadding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDesign.screenHorizontalPadding,
-                    ),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate(const [
-                        ExpenseCardSkeleton(),
-                        ExpenseCardSkeleton(),
-                        ExpenseCardSkeleton(),
-                      ]),
-                    ),
+    final items = <Widget>[
+      _SummaryStat(
+        label: 'Spent',
+        value: spent == null ? '—' : formatInr(spent),
+        detail: count == 1 ? '1 expense' : '$count expenses',
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      if (showAdvances)
+        _SummaryStat(
+          label: 'Advances',
+          value: formatInr(advanced),
+          detail: advances.length == 1 ? '1 received' : '${advances.length} received',
+          action: isActive
+              ? TextButton.icon(
+                  onPressed: () => _showAddAdvanceDialog(context),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 36),
+                    visualDensity: VisualDensity.compact,
+                    alignment: Alignment.centerLeft,
                   ),
-                  error: (err, stack) => SliverFillRemaining(
-                    child: Center(child: Text(ErrorHandler.getUserFriendlyMessage(err))),
+                )
+              : null,
+        ),
+      if (advances.isNotEmpty)
+        _SummaryStat(
+          label: balance >= 0 ? 'Due to you' : 'You owe',
+          value: formatInr(balance.abs()),
+          detail: balance == 0 ? 'Settled up' : 'After advances',
+          color: balance >= 0 ? green : Theme.of(context).colorScheme.error,
+        ),
+    ];
+
+    return OutlinedCard(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: i == 0
+                  ? items[i]
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(left: BorderSide(color: AppDesign.borderOf(context))),
+                      ),
+                      child: items[i],
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _readinessLine(BuildContext context, int withoutBill) {
+    final warn = tripStatusColor(context, 'In-process');
+    return Material(
+      color: warn.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _onlyWithoutBill = !_onlyWithoutBill),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Row(
+            children: [
+              Icon(Icons.receipt_long_outlined, size: 20, color: warn),
+              const Gap(12),
+              Expanded(
+                child: Text(
+                  withoutBill == 1 ? '1 expense without bill' : '$withoutBill expenses without bill',
+                  style: AppTextStyles.bodyMediumOf(context).copyWith(
+                    color: warn,
+                    fontWeight: FontWeight.w600,
                   ),
-                );
-              },
-              loading: () => SliverPadding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.screenHorizontalPadding,
-                ),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate(const [
-                    ExpenseCardSkeleton(),
-                    ExpenseCardSkeleton(),
-                    ExpenseCardSkeleton(),
-                  ]),
                 ),
               ),
-              error: (err, stack) => SliverFillRemaining(
-                child: Center(child: Text(ErrorHandler.getUserFriendlyMessage(err))),
+              Text(
+                _onlyWithoutBill ? 'Show all' : 'Show',
+                style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  color: warn,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lists
+
+  Widget _sectionHeader(BuildContext context, String title, {Widget? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDesign.screenHorizontalPadding + 16,
+        24,
+        AppDesign.screenHorizontalPadding,
+        0,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
             ),
-            const SliverGap(80), // Space for FAB if needed
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _expenseSlivers(
+    BuildContext context,
+    List<Expense> expenses,
+    List<Advance> advances,
+  ) {
+    final isActive = _trip.status == 'Active';
+    if (expenses.isEmpty && advances.isEmpty) return [_emptyState(context)];
+
+    final shown = _onlyWithoutBill
+        ? expenses.where((e) => e.billPaths.isEmpty).toList()
+        : expenses;
+
+    // Consecutive expenses on the same day form one group with a header.
+    final groupStart = <int>[];
+    final dayTotal = <int, double>{};
+    for (var i = 0; i < shown.length; i++) {
+      if (i == 0 || !DateUtils.isSameDay(shown[i].startDate, shown[i - 1].startDate)) {
+        groupStart.add(i);
+      }
+      final g = groupStart.last;
+      dayTotal[g] = (dayTotal[g] ?? 0) + shown[i].amount;
+    }
+    bool isFirst(int i) => groupStart.contains(i);
+    bool isLast(int i) => i == shown.length - 1 || groupStart.contains(i + 1);
+
+    Widget row(int i) {
+      final e = shown[i];
+      return ExpenseListItemWidget(
+        key: ValueKey('expense_${e.id}'),
+        expense: e,
+        isFirst: isFirst(i),
+        isLast: isLast(i),
+        header: isFirst(i) ? DayHeader(date: e.startDate, total: dayTotal[i]!) : null,
+        onTap: () => _navigateToExpenseDetail(context, e),
+      );
+    }
+
+    final slivers = <Widget>[];
+    if (shown.isNotEmpty) {
+      slivers.add(SliverToBoxAdapter(
+        child: _sectionHeader(
+          context,
+          'Expenses',
+          trailing: _onlyWithoutBill
+              ? InputChip(
+                  label: const Text('Without bill'),
+                  onDeleted: () => setState(() => _onlyWithoutBill = false),
+                  deleteButtonTooltipMessage: 'Show all expenses',
+                  visualDensity: VisualDensity.compact,
+                )
+              : null,
+        ),
+      ));
+      const pad = EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding);
+      if (isActive && !_onlyWithoutBill) {
+        // Long-press and drag to reorder (the order used in reports).
+        slivers.add(SliverPadding(
+          padding: pad,
+          sliver: SliverReorderableList(
+            itemCount: shown.length,
+            onReorderItem: (oldIndex, newIndex) {
+              final n = expenses.length;
+              if (oldIndex >= n || oldIndex < 0) return;
+              var newIdx = newIndex;
+              if (newIdx >= n) newIdx = n - 1;
+              if (newIdx < 0) newIdx = 0;
+              final reordered = List<Expense>.from(expenses);
+              final e = reordered.removeAt(oldIndex);
+              reordered.insert(newIdx, e);
+              ref.read(expensesProvider(_trip.id!).notifier).reorderExpenses(reordered);
+            },
+            itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+              key: ValueKey('drag_${shown[i].id}'),
+              index: i,
+              child: row(i),
+            ),
+          ),
+        ));
+      } else {
+        slivers.add(SliverPadding(
+          padding: pad,
+          sliver: SliverList.builder(itemCount: shown.length, itemBuilder: (_, i) => row(i)),
+        ));
+      }
+    }
+
+    if (advances.isNotEmpty && !_onlyWithoutBill) {
+      final sorted = List<Advance>.from(advances)..sort((a, b) => b.date.compareTo(a.date));
+      final total = sorted.fold<double>(0, (s, a) => s + a.amount);
+      slivers.add(SliverToBoxAdapter(
+        child: _sectionHeader(
+          context,
+          'Advances',
+          trailing: Text(
+            '+${formatInr(total)}',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppDesign.textSecondaryOf(context),
+            ),
+          ),
+        ),
+      ));
+      slivers.add(SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppDesign.screenHorizontalPadding,
+          8,
+          AppDesign.screenHorizontalPadding,
+          0,
+        ),
+        sliver: SliverList.builder(
+          itemCount: sorted.length,
+          itemBuilder: (_, i) => AdvanceListItemWidget(
+            key: ValueKey('advance_${sorted[i].id}'),
+            advance: sorted[i],
+            isFirst: i == 0,
+            isLast: i == sorted.length - 1,
+            onTap: () => _showAdvanceDialog(context, sorted[i]),
+          ),
+        ),
+      ));
+    }
+    return slivers;
+  }
+
+  Widget _emptyState(BuildContext context) {
+    final isActive = _trip.status == 'Active';
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 32, 32, 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.receipt_long_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
+            const Gap(16),
+            Text(
+              'No expenses yet',
+              style: AppTextStyles.headline2Of(context).copyWith(fontSize: 20),
+            ),
+            const Gap(8),
+            Text(
+              isActive
+                  ? 'Scan a bill, share one to Expenza from another app, or enter it by hand.'
+                  : 'This trip has no expenses or advances.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMediumOf(context).copyWith(
+                color: AppDesign.textSecondaryOf(context),
+              ),
+            ),
+            if (isActive) ...[
+              const Gap(24),
+              FilledButton.icon(
+                onPressed: () => _navigateToAddExpense(context),
+                icon: const Icon(Icons.add),
+                label: const Text('Add expense'),
+              ),
+            ],
           ],
         ),
       ),
-      floatingActionButton: _trip.status == 'Active'
-          ? FloatingActionButton.extended(
-              onPressed: () => _navigateToAddExpense(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Add Expense'),
-            )
-          : null,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Status changes and export
+
+  Future<void> _refreshTrip() async {
+    final trips = await ref.read(tripListProvider.future);
+    final updated = trips.where((t) => t.id == _trip.id).firstOrNull;
+    if (updated != null && mounted) setState(() => _trip = updated);
+  }
+
+  Future<void> _setStatus(BuildContext context, String status, String message) async {
+    try {
+      if (status == 'Active') {
+        await ref.read(tripListProvider.notifier).reopenTrip(_trip.id!);
+      } else {
+        await ref.read(tripListProvider.notifier).updateTripStatus(_trip.id!, status);
+      }
+      await _refreshTrip();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      if (context.mounted) ErrorHandler.showError(context, e);
+    }
+  }
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String action,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _submitTrip(BuildContext context, List<Expense> expenses) async {
+    final withoutBill = expenses.where((e) => e.billPaths.isEmpty).length;
+    final ok = await _confirm(
+      context,
+      title: 'Submit trip?',
+      body: "You won't be able to add or change expenses until you reopen it. "
+          'Export the Excel and PDF reports to send to your company.'
+          '${withoutBill == 0 ? '' : withoutBill == 1 ? '\n\n1 expense has no bill.' : '\n\n$withoutBill expenses have no bill.'}',
+      action: 'Submit',
+    );
+    if (ok && context.mounted) await _setStatus(context, 'In-process', 'Trip submitted');
+  }
+
+  Future<void> _markSettled(BuildContext context) async {
+    final ok = await _confirm(
+      context,
+      title: 'Mark as settled?',
+      body: 'Do this once your company has reimbursed you for this trip.',
+      action: 'Mark settled',
+    );
+    if (ok && context.mounted) await _setStatus(context, 'Settled', 'Trip marked as settled');
+  }
+
+  /// Any status, including moving back (Material 3 confirmation dialog).
+  Future<void> _changeStatus(BuildContext context) async {
+    const options = ['Active', 'In-process', 'Settled'];
+    var selected = _trip.status;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Change status'),
+          contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+          content: RadioGroup<String>(
+            groupValue: selected,
+            onChanged: (v) {
+              if (v != null) setDialogState(() => selected = v);
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in options)
+                  RadioListTile<String>(
+                    value: s,
+                    title: Text(tripStatusLabel(s)),
+                    subtitle: Text(switch (s) {
+                      'Active' => 'Add and change expenses',
+                      'In-process' => 'Sent to your company, waiting for payment',
+                      _ => 'Reimbursed',
+                    }),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('OK')),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _trip.status || !context.mounted) return;
+    await _setStatus(context, picked, 'Status changed to ${tripStatusLabel(picked)}');
+  }
+
+  /// Excel or PDF, with a warning when the profile lacks report details.
+  Future<void> _showExportSheet(BuildContext context, List<Expense> expenses) async {
+    final profile = await ref.read(userProfileProvider.future);
+    if (!context.mounted) return;
+    final missing = missingReportDetails(profile);
+    final withoutBill = expenses.where((e) => e.billPaths.isEmpty).length;
+    final warn = tripStatusColor(context, 'In-process');
+
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text('Export report', style: AppTextStyles.headline2Of(ctx)),
+              ),
+              if (missing.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Material(
+                    color: warn.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Your profile is missing ${missing.join(', ')}. '
+                            'The report will leave these blank.',
+                            style: AppTextStyles.bodyMediumOf(ctx).copyWith(color: warn),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => Navigator.pop(ctx, 'PROFILE'),
+                              child: const Text('Complete profile'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(Icons.table_chart_outlined),
+                title: const Text('Excel report'),
+                subtitle: const Text('Expense sheet with summaries by head'),
+                onTap: () => Navigator.pop(ctx, 'EXCEL'),
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('PDF report'),
+                subtitle: const Text('Printable report with the bills attached'),
+                onTap: () => Navigator.pop(ctx, 'PDF'),
+              ),
+              if (withoutBill > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  child: Text(
+                    withoutBill == 1
+                        ? '1 expense has no bill and will be listed without one.'
+                        : '$withoutBill expenses have no bill and will be listed without one.',
+                    style: AppTextStyles.bodyMediumOf(ctx).copyWith(
+                      color: AppDesign.textSecondaryOf(ctx),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'PROFILE') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const ProfileDetailsScreen()),
+      );
+      return;
+    }
+    await _handleExport(context, choice);
   }
 
   bool _canDeleteTrip(AsyncValue<List<Expense>> expensesAsync) {
@@ -414,192 +901,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     }
   }
 
-  Future<void> _showActionsMenu(BuildContext context) async {
-    final expensesAsync = ref.read(expensesProvider(_trip.id!));
-    final RenderBox button = context.findRenderObject() as RenderBox;
-    final RenderBox overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
-    final RelativeRect position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        button.localToGlobal(Offset.zero, ancestor: overlay),
-        button.localToGlobal(button.size.bottomRight(Offset.zero),
-            ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
-
-    final value = await showMenu<String>(
-      context: context,
-      position: position,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-      ),
-      color: AppDesign.surfaceElevatedOf(context),
-      elevation: 8,
-      items: [
-        PopupMenuItem<String>(
-          value: 'EDIT',
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDesign.smallSpacing,
-            vertical: AppDesign.smallSpacing,
-          ),
-          child: Builder(
-            builder: (context) {
-              final textStyle = AppTextStyles.bodyMediumOf(context);
-              final iconSize = textStyle.fontSize! + 2;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PremiumIcon(
-                    svgPath: AppIcons.edit,
-                    size: iconSize,
-                    color: AppDesign.textPrimaryOf(context),
-                  ),
-                  const Gap(12),
-                  Text(
-                    'Edit Trip',
-                    style: textStyle,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        if (_canDeleteTrip(expensesAsync))
-          PopupMenuItem<String>(
-            value: 'DELETE',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDesign.smallSpacing,
-              vertical: AppDesign.smallSpacing,
-            ),
-            child: Builder(
-              builder: (context) {
-                final textStyle = AppTextStyles.bodyMediumOf(context);
-                final iconSize = textStyle.fontSize! + 2;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.delete_outline,
-                      size: iconSize,
-                      color: AppDesign.textPrimaryOf(context),
-                    ),
-                    const Gap(12),
-                    Text(
-                      'Delete Trip',
-                      style: textStyle,
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        PopupMenuItem<String>(
-          value: 'UPDATE_STATE',
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDesign.smallSpacing,
-            vertical: AppDesign.smallSpacing,
-          ),
-          child: Builder(
-            builder: (context) {
-              final textStyle = AppTextStyles.bodyMediumOf(context);
-              final iconSize = textStyle.fontSize! + 2;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PremiumIcon(
-                    svgPath: AppIcons.clock,
-                    size: iconSize,
-                    color: AppDesign.textPrimaryOf(context),
-                  ),
-                  const Gap(12),
-                  Text(
-                    'Update State',
-                    style: textStyle,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'EXCEL',
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDesign.smallSpacing,
-            vertical: AppDesign.smallSpacing,
-          ),
-          child: Builder(
-            builder: (context) {
-              final textStyle = AppTextStyles.bodyMediumOf(context);
-              final iconSize = textStyle.fontSize! + 2;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.table_chart_outlined,
-                    size: iconSize,
-                    color: AppDesign.textPrimaryOf(context),
-                  ),
-                  const Gap(12),
-                  Text(
-                    'Export Excel',
-                    style: textStyle,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'PDF',
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDesign.smallSpacing,
-            vertical: AppDesign.smallSpacing,
-          ),
-          child: Builder(
-            builder: (context) {
-              final textStyle = AppTextStyles.bodyMediumOf(context);
-              final iconSize = textStyle.fontSize! + 2;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.picture_as_pdf_outlined,
-                    size: iconSize,
-                    color: AppDesign.textPrimaryOf(context),
-                  ),
-                  const Gap(12),
-                  Text(
-                    'Export PDF',
-                    style: textStyle,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-
-    if (value == null || !context.mounted) return;
-    
-    switch (value) {
-      case 'EDIT':
-        _showEditDialog(context);
-        break;
-      case 'DELETE':
-        _showDeleteTripConfirmation(context);
-        break;
-      case 'UPDATE_STATE':
-        _showUpdateStateDialog(context);
-        break;
-      case 'EXCEL':
-      case 'PDF':
-        _handleExport(context, value);
-        break;
-    }
-  }
-
   Future<void> _showEditDialog(BuildContext context) async {
     final updatedTrip = await showTripFormSheet(context, trip: _trip);
 
@@ -608,175 +909,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         _trip = updatedTrip;
       });
     }
-  }
-
-  Future<void> _showUpdateStateDialog(BuildContext context) async {
-    // Map internal status to display status
-    String getDisplayStatus(String internalStatus) {
-      switch (internalStatus) {
-        case 'Active':
-          return 'Active';
-        case 'In-process':
-          return 'Submitted';
-        case 'Settled':
-          return 'Settled';
-        default:
-          return internalStatus;
-      }
-    }
-
-    // Map display status to internal status
-    String getInternalStatus(String displayStatus) {
-      switch (displayStatus) {
-        case 'Active':
-          return 'Active';
-        case 'Submitted':
-          return 'In-process';
-        case 'Settled':
-          return 'Settled';
-        default:
-          return displayStatus;
-      }
-    }
-
-    final currentDisplayStatus = getDisplayStatus(_trip.status);
-    final dateFormat = DateFormat('MMM dd, yyyy • HH:mm:ss');
-
-    final selectedStatus = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Update trip status',
-                style: AppTextStyles.headline2Of(context),
-              ),
-              const Gap(24),
-              _StateTimeline(
-                currentStatus: currentDisplayStatus,
-                trip: _trip,
-                dateFormat: dateFormat,
-                onStatusSelected: (status) {
-                  Navigator.pop(ctx, status);
-                },
-              ),
-              const Gap(24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Cancel'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (selectedStatus != null && selectedStatus != currentDisplayStatus) {
-      final newInternalStatus = getInternalStatus(selectedStatus);
-      
-      try {
-        await ref.read(tripListProvider.notifier).updateTripStatus(
-              _trip.id!,
-              newInternalStatus,
-            );
-
-        // Refresh the trip
-        final updatedTrips = await ref.read(tripListProvider.future);
-        final updatedTrip = updatedTrips.firstWhere((t) => t.id == _trip.id);
-        
-        if (context.mounted) {
-          setState(() {
-            _trip = updatedTrip;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Trip state updated to $selectedStatus'),
-            ),
-          );
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ErrorHandler.showError(context, e);
-        }
-      }
-    }
-  }
-
-  Widget _buildTripInfoLine(DateFormat dateFormat) {
-    // Map internal status to display status
-    String getDisplayStatus(String internalStatus) {
-      switch (internalStatus) {
-        case 'Active':
-          return 'Active';
-        case 'In-process':
-          return 'Submitted';
-        case 'Settled':
-          return 'Settled';
-        default:
-          return internalStatus;
-      }
-    }
-
-    // Format date range
-    final dateRange = _trip.endDate != null
-        ? '${dateFormat.format(_trip.startDate)} - ${dateFormat.format(_trip.endDate!)}'
-        : '${dateFormat.format(_trip.startDate)} • Ongoing';
-
-    // Get number of locations
-    final locationsCount = _trip.cities.length;
-    final locationsText = locationsCount == 1 
-        ? '1 Location'
-        : '$locationsCount Locations';
-
-    // Get current status
-    final currentStatus = getDisplayStatus(_trip.status);
-
-    return Row(
-      children: [
-        Text(
-          dateRange,
-          style: AppTextStyles.bodyMediumOf(context).copyWith(
-            color: AppDesign.textSecondaryOf(context),
-          ),
-        ),
-        Text(
-          ' | ',
-          style: AppTextStyles.bodyMediumOf(context).copyWith(
-            color: AppDesign.textTertiaryOf(context),
-          ),
-        ),
-        Text(
-          locationsText,
-          style: AppTextStyles.bodyMediumOf(context).copyWith(
-            color: AppDesign.textSecondaryOf(context),
-          ),
-        ),
-        Text(
-          ' | ',
-          style: AppTextStyles.bodyMediumOf(context).copyWith(
-            color: AppDesign.textTertiaryOf(context),
-          ),
-        ),
-        Text(
-          currentStatus,
-          style: AppTextStyles.bodyMediumOf(context).copyWith(
-            color: AppDesign.textSecondaryOf(context),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
   }
 
   Future<void> _handleExport(BuildContext context, String type) async {
@@ -881,7 +1013,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Trip reopened successfully')),
           );
-          Navigator.pop(context); // Go back to dashboard
+          await _refreshTrip(); // stay here; the trip is Active again
         }
       } catch (e) {
         if (context.mounted) {
@@ -889,129 +1021,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         }
       }
     }
-  }
-
-  Widget _buildActionButtons(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (_trip.status == 'In-process')
-          _buildPillButton(
-            context: context,
-            icon: const Icon(Icons.settings_backup_restore, size: 18),
-            label: 'Reopen',
-            onPressed: () => _handleExport(context, 'REOPEN'),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPillButton({
-    required BuildContext context,
-    required Widget icon,
-    required String label,
-    required VoidCallback onPressed,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: icon,
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20), // Pill button - keep 20 for rounded shape
-        ),
-        side: BorderSide(
-          color: AppDesign.primary.withValues(alpha: 0.3),
-        ),
-        foregroundColor: AppDesign.primary,
-      ),
-    );
-  }
-
-  Widget _buildSummaryCard(
-    BuildContext context,
-    AsyncValue<List<Expense>> expensesAsync,
-    WidgetRef ref,
-  ) {
-    final advancesAsync = ref.watch(advancesProvider(_trip.id!));
-
-    final totalExpenses = expensesAsync.maybeWhen(
-      data: (expenses) =>
-          expenses.fold<double>(0, (sum, item) => sum + item.amount),
-      orElse: () => 0.0,
-    );
-
-    final totalAdvances = advancesAsync.maybeWhen(
-      data: (advances) =>
-          advances.fold<double>(0, (sum, item) => sum + item.amount),
-      orElse: () => 0.0,
-    );
-
-    // If no advances, show single card with only Expenses
-    if (totalAdvances == 0) {
-      final isDark = context.isDarkMode;
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: AppDesign.cardDecoration(
-          context: context,
-          borderRadius: AppDesign.cardBorderRadius,
-        ).copyWith(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppDesign.success.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.account_balance_wallet_rounded,
-                color: AppDesign.success,
-                size: 28,
-              ),
-            ),
-            const Gap(20),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'TOTAL SPENT',
-                  style: AppTextStyles.captionOf(context).copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                const Gap(4),
-                Text(
-                  '₹ ${NumberFormat('#,##,##0').format(totalExpenses.round())}',
-                  style: AppTextStyles.headline1Of(context).copyWith(
-                    fontSize: 28,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Show grouped card with Expenses, Advances, and Total Due
-    final totalDue = totalExpenses - totalAdvances;
-    return _GroupedSummaryCard(
-      expenses: totalExpenses,
-      advances: totalAdvances,
-      totalDue: totalDue,
-    );
   }
 
   void _showAddAdvanceDialog(BuildContext context) {
@@ -1623,319 +1632,46 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   }
 }
 
-class _StateTimeline extends StatelessWidget {
-  final String currentStatus;
-  final Trip trip;
-  final DateFormat dateFormat;
-  final Function(String) onStatusSelected;
+/// One figure in the trip summary card (same style as the home summary).
+class _SummaryStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final String detail;
+  final Color? color;
+  final Widget? action;
 
-  const _StateTimeline({
-    required this.currentStatus,
-    required this.trip,
-    required this.dateFormat,
-    required this.onStatusSelected,
+  const _SummaryStat({
+    required this.label,
+    required this.value,
+    required this.detail,
+    this.color,
+    this.action,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Get status index: Active=0, Submitted=1, Settled=2
-    int getStatusIndex(String status) {
-      switch (status) {
-        case 'Active':
-          return 0;
-        case 'Submitted':
-          return 1;
-        case 'Settled':
-          return 2;
-        default:
-          return 0;
-      }
-    }
-
-    final currentIndex = getStatusIndex(currentStatus);
-    final states = ['Active', 'Submitted', 'Settled'];
-
-    // Get timestamp for each state
-    DateTime? getStateTimestamp(String status) {
-      switch (status) {
-        case 'Active':
-          return trip.lastModifiedAt;
-        case 'Submitted':
-          return trip.submittedAt;
-        case 'Settled':
-          // For settled, use submittedAt if available, otherwise lastModifiedAt
-          return trip.submittedAt ?? trip.lastModifiedAt;
-        default:
-          return null;
-      }
-    }
-
-    // Check if a state is selectable
-    bool checkIsSelectable(int index) {
-      // Can select next state (forward one step)
-      if (index == currentIndex + 1) return true;
-      // Can select any previous state (backward multiple steps)
-      if (index < currentIndex) return true;
-      return false;
-    }
-
-    final primaryColor = Theme.of(context).colorScheme.primary;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Shared vertical timeline line
-        Column(
-          children: states.asMap().entries.map((entry) {
-            final index = entry.key;
-            final isPast = index <= currentIndex;
-            final isCurrent = states[index] == currentStatus;
-            
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isPast
-                        ? primaryColor
-                        : AppDesign.borderOf(context),
-                    border: isCurrent
-                        ? Border.all(color: primaryColor, width: 3)
-                        : null,
-                  ),
-                  child: isPast && !isCurrent
-                      ? const Icon(
-                          Icons.check,
-                          size: 16,
-                          color: Colors.white,
-                        )
-                      : null,
-                ),
-                if (index < states.length - 1)
-                  Container(
-                    width: 2,
-                    height: 60,
-                    color: isPast ? primaryColor : AppDesign.borderOf(context),
-                  ),
-              ],
-            );
-          }).toList(),
-        ),
-        const Gap(16),
-        // State details
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: states.asMap().entries.map((entry) {
-              final index = entry.key;
-              final status = entry.value;
-              final isCurrent = status == currentStatus;
-              final isSelectable = checkIsSelectable(index);
-              final timestamp = getStateTimestamp(status);
-              final isPast = index <= currentIndex;
-
-              return InkWell(
-                onTap: isSelectable ? () => onStatusSelected(status) : null,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: index == 0 ? 0 : 12,
-                    bottom: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  status,
-                                  style: AppTextStyles.bodyLargeOf(context).copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: isSelectable || isCurrent
-                                        ? AppDesign.textPrimaryOf(context)
-                                        : AppDesign.textTertiaryOf(context),
-                                  ),
-                                ),
-                                if (isCurrent) ...[
-                                  const Gap(8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: primaryColor.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      'Current',
-                                      style: AppTextStyles.captionOf(context).copyWith(
-                                        color: primaryColor,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            if (timestamp != null) ...[
-                              const Gap(4),
-                              Text(
-                                dateFormat.format(timestamp),
-                                style: AppTextStyles.bodySmallOf(context).copyWith(
-                                  color: AppDesign.textSecondaryOf(context),
-                                ),
-                              ),
-                            ] else if (!isPast) ...[
-                              const Gap(4),
-                              Text(
-                                'Not yet updated',
-                                style: AppTextStyles.bodySmallOf(context).copyWith(
-                                  color: AppDesign.textTertiaryOf(context),
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (isSelectable && !isCurrent)
-                        Icon(
-                          Icons.arrow_forward_ios,
-                          size: 16,
-                          color: primaryColor,
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// Helper class to combine expenses and advances in a single list
-class _ListItemWrapper {
-  final Expense? expense;
-  final Advance? advance;
-  final bool isExpense;
-
-  _ListItemWrapper.expense(this.expense)
-      : advance = null,
-        isExpense = true;
-
-  _ListItemWrapper.advance(this.advance)
-      : expense = null,
-        isExpense = false;
-}
-
-class _GroupedSummaryCard extends StatelessWidget {
-  final double expenses;
-  final double advances;
-  final double totalDue;
-
-  const _GroupedSummaryCard({
-    required this.expenses,
-    required this.advances,
-    required this.totalDue,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppDesign.cardDecoration(
-        context: context,
-        borderRadius: AppDesign.cardBorderRadius,
-      ).copyWith(
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: '₹ ${NumberFormat('#,##,##0').format(expenses.round())}',
-              label: 'Expenses',
-              color: AppDesign.success,
+          Text(label, style: AppTextStyles.captionOf(context), maxLines: 1, overflow: TextOverflow.ellipsis),
+          const Gap(4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: AppTextStyles.headline2Of(context).copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
             ),
           ),
-          Container(
-            width: 1,
-            height: 40,
-            color: AppDesign.borderOf(context),
-          ),
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: '₹ ${NumberFormat('#,##,##0').format(advances.round())}',
-              label: 'Advances',
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-          Container(
-            width: 1,
-            height: 40,
-            color: AppDesign.borderOf(context),
-          ),
-          Expanded(
-            child: _buildStatItem(
-              context: context,
-              value: '₹ ${NumberFormat('#,##,##0').format(totalDue.round())}',
-              label: 'Total Due',
-              color: totalDue < 0 ? AppDesign.error : AppDesign.success,
-            ),
-          ),
+          action ?? Text(detail, style: AppTextStyles.captionOf(context), maxLines: 2),
         ],
       ),
-    );
-  }
-
-  Widget _buildStatItem({
-    required BuildContext context,
-    required String value,
-    required String label,
-    required Color color,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: AppTextStyles.headline2Of(context).copyWith(
-            fontSize: 20,
-            height: 1.1,
-            color: color,
-          ),
-        ),
-        const Gap(4),
-        Text(
-          label,
-          style: AppTextStyles.bodySmallOf(context).copyWith(
-            fontWeight: FontWeight.w600,
-            color: AppDesign.textSecondaryOf(context),
-          ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
     );
   }
 }

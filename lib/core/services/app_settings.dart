@@ -6,7 +6,7 @@ class AppSettings {
 
   static const String _prefMaxPdfPages = 'pdf_max_pages';
 
-  /// PDFs with more pages than this ask before converting (Profile → Settings).
+  /// PDFs with more pages than this ask before converting (Settings › Reports).
   static const int defaultMaxPdfPages = 5;
   static const int minMaxPdfPages = 1;
   static const int maxMaxPdfPages = 50;
