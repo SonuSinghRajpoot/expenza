@@ -1,17 +1,53 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:gap/gap.dart';
+import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
+
+import '../../core/constants/expense_icons.dart';
+import '../../core/services/error_handler.dart';
+import '../../core/theme/app_design.dart';
+import '../../core/theme/app_text_styles.dart';
 import '../../models/expense.dart';
 import '../../models/trip.dart';
 import '../../providers/trip_provider.dart';
-import '../../core/constants/expense_icons.dart';
-import '../../core/theme/app_design.dart';
-import '../../core/theme/app_text_styles.dart';
-import '../../core/services/error_handler.dart';
+import '../dashboard/trip_card.dart' show formatInr, tripStatusColor, tripStatusLabel, TripStatusPill;
+import '../profile/settings_widgets.dart';
 
+bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
+
+bool _isMissing(String path) =>
+    !kIsWeb && path.isNotEmpty && !path.startsWith('http') && !File(path).existsSync();
+
+ImageProvider _imageOf(String path) =>
+    kIsWeb ? NetworkImage(path) as ImageProvider : FileImage(File(path));
+
+/// "Tue, 3 Dec 2026"; "1–3 Dec 2026 · 2 nights" for stays;
+/// "1–3 Dec 2026 · 3 days" for other multi-day expenses.
+String formatExpenseDates(Expense e) {
+  final s = DateUtils.dateOnly(e.startDate);
+  final end = DateUtils.dateOnly(e.endDate);
+  if (s == end) return DateFormat('EEE, d MMM yyyy').format(s);
+  final String range;
+  if (s.year == end.year && s.month == end.month) {
+    range = '${s.day}–${DateFormat('d MMM yyyy').format(end)}';
+  } else if (s.year == end.year) {
+    range = '${DateFormat('d MMM').format(s)} – ${DateFormat('d MMM yyyy').format(end)}';
+  } else {
+    range = '${DateFormat('d MMM yyyy').format(s)} – ${DateFormat('d MMM yyyy').format(end)}';
+  }
+  final days = end.difference(s).inDays;
+  if (e.head == 'Accommodation') {
+    return '$range · ${days == 1 ? '1 night' : '$days nights'}';
+  }
+  return '$range · ${days + 1} days';
+}
+
+/// Read-only view of one expense, in the style of the trip screen.
+/// Pops `true` when the user wants to edit (the trip screen opens the form).
 class ExpenseDetailViewScreen extends ConsumerStatefulWidget {
   final Expense expense;
   final Trip trip;
@@ -23,512 +59,332 @@ class ExpenseDetailViewScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<ExpenseDetailViewScreen> createState() =>
-      _ExpenseDetailViewScreenState();
+  ConsumerState<ExpenseDetailViewScreen> createState() => _ExpenseDetailViewScreenState();
 }
 
-class _ExpenseDetailViewScreenState
-    extends ConsumerState<ExpenseDetailViewScreen> {
-  final DateFormat _dateFormat = DateFormat('dd MMM yyyy');
-  final DateFormat _timeFormat = DateFormat('hh:mm a');
+class _ExpenseDetailViewScreenState extends ConsumerState<ExpenseDetailViewScreen> {
+  bool get _canEdit => widget.trip.status == 'Active';
+
+  void _edit() => Navigator.pop(context, true);
 
   @override
   Widget build(BuildContext context) {
-    final expense = widget.expense;
-    final dateFormat = DateFormat('dd MMM yyyy');
-
+    final e = widget.expense;
     return Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
       appBar: AppBar(
-        backgroundColor: AppDesign.surfaceElevatedOf(context),
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: AppDesign.textPrimaryOf(context)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Expense Details',
-          style: AppTextStyles.headline2Of(context),
-        ),
-        actions: widget.trip.status == 'Active'
-            ? [
-                Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
-                  child: OutlinedButton(
-                    onPressed: _deleteExpense,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      side: const BorderSide(color: Colors.red),
-                      foregroundColor: Colors.red,
+        title: const Text('Expense', style: TextStyle(fontWeight: FontWeight.w600)),
+        backgroundColor: AppDesign.surfaceOf(context),
+        surfaceTintColor: Colors.transparent,
+        actions: [
+          if (_canEdit)
+            PopupMenuButton<String>(
+              tooltip: 'More options',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (_) => _deleteExpense(),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'DELETE',
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                    title: Text(
+                      'Delete expense',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
-                    child: const Text('Delete'),
+                    contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              ]
-            : null,
+              ],
+            ),
+        ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Card
-            _buildHeaderCard(expense),
-            const Gap(20),
-
-            // Expense Details
-            _buildSection('Expense Information', [
-              _buildDetailRow('Category', expense.head),
-              if (expense.subHead != null)
-                _buildDetailRow('Sub-Category', expense.subHead!),
-              _buildDetailRow(
-                'Date',
-                dateFormat.format(expense.startDate),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppDesign.screenHorizontalPadding,
+          8,
+          AppDesign.screenHorizontalPadding,
+          32,
+        ),
+        children: [
+          _header(context, e),
+          const Gap(24),
+          SettingsSection(title: 'Details', children: _detailRows(e)),
+          _remark(context, e),
+          _bills(context, e),
+          _footer(context, e),
+        ],
+      ),
+      bottomNavigationBar: _canEdit
+          ? Container(
+              decoration: BoxDecoration(
+                color: AppDesign.surfaceElevatedOf(context),
+                border: Border(top: BorderSide(color: AppDesign.borderOf(context))),
               ),
-              if (expense.startDate != expense.endDate)
-                _buildDetailRow(
-                  'End Date',
-                  dateFormat.format(expense.endDate),
-                ),
-              // City is optional for some heads (e.g. Subscription).
-              if (expense.city.trim().isNotEmpty)
-                _buildDetailRow(
-                  expense.head == 'Travel' ? 'From Location' : 'Location',
-                  expense.city,
-                ),
-              if (expense.head == 'Travel' && expense.toCity != null)
-                _buildDetailRow('To Location', expense.toCity!),
-              if (expense.pax != null)
-                _buildDetailRow('Number of Guests (PAX)', expense.pax.toString()),
-              _buildDetailRow(
-                'Amount',
-                '₹ ${expense.amount.toStringAsFixed(2)}',
-                isAmount: true,
-              ),
-            ]),
-
-            // Notes
-            if (expense.notes != null && expense.notes!.isNotEmpty) ...[
-              const Gap(20),
-              _buildSection('Notes', [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    expense.notes!,
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppDesign.textSecondary,
-                      height: 1.5,
-                    ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: FilledButton.icon(
+                    onPressed: _edit,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit expense', style: TextStyle(fontSize: 16)),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                   ),
                 ),
-              ]),
-            ],
-
-            // Evidence/Bills
-            if (expense.billPaths.isNotEmpty) ...[
-              const Gap(20),
-              _buildEvidenceSection(expense.billPaths),
-            ],
-
-            // Metadata
-            const Gap(20),
-            _buildSection('Metadata', [
-              _buildDetailRow(
-                'Created At',
-                '${_dateFormat.format(expense.createdAt)} at ${_timeFormat.format(expense.createdAt)}',
               ),
-              if (expense.createdBy != null)
-                _buildDetailRow('Created By', expense.createdBy!),
-            ]),
-            const Gap(40),
-          ],
-        ),
-      ),
-      floatingActionButton: widget.trip.status == 'Active'
-          ? FloatingActionButton(
-              onPressed: () {
-                Navigator.pop(context, true); // Return true to indicate edit
-              },
-              backgroundColor: AppDesign.primary,
-              child: const Icon(Icons.edit_outlined, color: Colors.white),
             )
           : null,
     );
   }
 
-  Widget _buildHeaderCard(Expense expense) {
-    final categoryColor = _getCategoryColor(expense.head);
-    final categoryIcon = getExpenseIcon(expense.head, expense.subHead);
-    final isDark = context.isDarkMode;
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: AppDesign.cardDecoration(
-        context: context,
-        borderRadius: AppDesign.itemBorderRadius,
-      ).copyWith(
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: categoryColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              categoryIcon,
-              color: categoryColor,
-              size: 32,
-            ),
-          ),
-          const Gap(20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  expense.subHead ?? expense.head,
-                  style: AppTextStyles.headline2Of(context).copyWith(
-                    fontSize: 20,
-                  ),
-                ),
-                const Gap(4),
-                Text(
-                  '₹ ${expense.amount.toStringAsFixed(2)}',
-                  style: AppTextStyles.headline1Of(context).copyWith(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                    color: categoryColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSection(String title, List<Widget> children) {
-    return Container(
-      decoration: AppDesign.cardDecoration(
-        context: context,
-        borderRadius: AppDesign.itemBorderRadius,
-      ),
+  Widget _header(BuildContext context, Expense e) {
+    final color = getExpenseHeadColor(e.head);
+    final sub = e.subHead?.trim() ?? '';
+    return OutlinedCard(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(getExpenseIcon(e.head, e.subHead), color: color, size: 24),
+              ),
+              const Gap(16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub.isNotEmpty ? sub : e.head,
+                      style: AppTextStyles.bodyLargeOf(context).copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (sub.isNotEmpty)
+                      Text(
+                        e.head,
+                        style: AppTextStyles.bodyMediumOf(context).copyWith(
+                          color: AppDesign.textSecondaryOf(context),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (!_canEdit) TripStatusPill(status: widget.trip.status),
+            ],
+          ),
+          const Gap(16),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
             child: Text(
-              title,
-              style: AppTextStyles.bodyLargeOf(context).copyWith(
+              formatInr(e.amount),
+              style: AppTextStyles.headline1Of(context).copyWith(
+                fontSize: 32,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          Divider(height: 1, color: AppDesign.borderOf(context)),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value, {bool isAmount = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
+          if (!_canEdit) ...[
+            const Gap(8),
+            Text(
+              'This trip is ${tripStatusLabel(widget.trip.status).toLowerCase()}. '
+              'Reopen the trip to change this expense.',
               style: AppTextStyles.bodyMediumOf(context).copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
                 color: AppDesign.textSecondaryOf(context),
               ),
             ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              value,
-              style: AppTextStyles.bodyMediumOf(context).copyWith(
-                fontWeight: isAmount ? FontWeight.w600 : FontWeight.w500,
-              ),
-              textAlign: TextAlign.end,
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildEvidenceSection(List<String> billPaths) {
-    return Container(
-      decoration: AppDesign.cardDecoration(
-        context: context,
-        borderRadius: AppDesign.itemBorderRadius,
+  List<Widget> _detailRows(Expense e) {
+    final to = e.toCity?.trim() ?? '';
+    final city = e.city.trim();
+    final route = city.isNotEmpty && to.isNotEmpty && to != city;
+    return [
+      SettingsTile(
+        icon: Icons.calendar_today_outlined,
+        title: e.head == 'Accommodation' ? 'Stay' : 'Date',
+        subtitle: formatExpenseDates(e),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
+      if (route)
+        SettingsTile(icon: Icons.route_outlined, title: 'Route', subtitle: '$city → $to')
+      else if (city.isNotEmpty)
+        SettingsTile(icon: Icons.place_outlined, title: 'City', subtitle: city),
+      if (e.pax != null)
+        SettingsTile(
+          icon: Icons.group_outlined,
+          title: 'People',
+          subtitle: e.pax == 1 ? '1 person' : '${e.pax} people',
+        ),
+    ];
+  }
+
+  /// The notes are printed as the expense's remark in Excel and PDF reports.
+  Widget _remark(BuildContext context, Expense e) {
+    final text = e.notes?.trim() ?? '';
+    return SettingsSection(
+      title: 'Report remark',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                text.isEmpty ? 'No remark' : text,
+                style: AppTextStyles.bodyLargeOf(context).copyWith(
+                  fontSize: 16,
+                  height: 1.4,
+                  color: text.isEmpty ? AppDesign.textTertiaryOf(context) : null,
+                ),
+              ),
+              const Gap(6),
+              Text(
+                'Printed next to this expense in the Excel and PDF reports.',
+                style: AppTextStyles.captionOf(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bills(BuildContext context, Expense e) {
+    final paths = e.billPaths;
+    final warn = tripStatusColor(context, 'In-process');
+    if (paths.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: Material(
+          color: warn.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Evidence (${billPaths.length})',
-                  style: AppTextStyles.bodyLargeOf(context).copyWith(
-                    fontWeight: FontWeight.w700,
+                Icon(Icons.receipt_long_outlined, color: warn),
+                const Gap(16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'No bill attached',
+                        style: AppTextStyles.bodyLargeOf(context).copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          color: warn,
+                        ),
+                      ),
+                      const Gap(2),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text(
+                          'Your company may need a bill to reimburse this expense.',
+                          style: AppTextStyles.bodyMediumOf(context).copyWith(
+                            color: AppDesign.textSecondaryOf(context),
+                          ),
+                        ),
+                      ),
+                      if (_canEdit)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: _edit,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add bill'),
+                          ),
+                        )
+                      else
+                        const Gap(8),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          Divider(height: 1, color: AppDesign.borderOf(context)),
+        ),
+      );
+    }
+
+    final missing = paths.where(_isMissing).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Padding(
-            padding: const EdgeInsets.all(20),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: billPaths.asMap().entries.map((entry) {
-                final index = entry.key;
-                final path = entry.value;
-                return _buildEvidenceThumbnail(path, index, billPaths.length);
-              }).toList(),
+            padding: const EdgeInsets.only(left: 16, bottom: 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                paths.length == 1 ? 'Bill' : 'Bills · ${paths.length}',
+                style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
             ),
           ),
+          SizedBox(
+            height: 160,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: paths.length,
+              separatorBuilder: (_, _) => const Gap(12),
+              itemBuilder: (context, i) => _BillThumb(
+                path: paths[i],
+                label: paths.length == 1 ? null : '${i + 1}',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    fullscreenDialog: true,
+                    builder: (_) => BillViewer(paths: paths, initialIndex: i),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (missing > 0) ...[
+            const Gap(8),
+            Text(
+              missing == 1
+                  ? '1 file not found on this phone.${_canEdit ? ' Re-attach it in Edit.' : ''}'
+                  : '$missing files not found on this phone.${_canEdit ? ' Re-attach them in Edit.' : ''}',
+              style: AppTextStyles.bodyMediumOf(context).copyWith(
+                color: warn,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildEvidenceThumbnail(String path, int index, int total) {
-    final isPdf = path.toLowerCase().endsWith('.pdf');
-
-    return GestureDetector(
-      onTap: () => _viewFullImage(path, index),
-      child: Container(
-        width: 120,
-        height: 160,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-          border: Border.all(color: AppDesign.borderOf(context)),
-          color: AppDesign.surfaceOf(context),
-        ),
-        child: Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: isPdf
-                  ? Container(
-                      color: AppDesign.error.withValues(alpha: 0.1),
-                      child: Center(
-                        child: Icon(
-                          Icons.picture_as_pdf,
-                          size: 48,
-                          color: AppDesign.error,
-                        ),
-                      ),
-                    )
-                  : _isBillFileMissing(path)
-                      ? Container(
-                          color: AppDesign.surfaceElevatedOf(context),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.broken_image, size: 48, color: AppDesign.textTertiaryOf(context)),
-                              const Gap(8),
-                              Text(
-                                'No longer available',
-                                style: AppTextStyles.bodySmallOf(context).copyWith(fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        )
-                      : Image(
-                          image: _getImageProvider(path),
-                          width: 120,
-                          height: 160,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                              color: AppDesign.surfaceElevatedOf(context),
-                              child: Icon(Icons.broken_image, size: 48, color: AppDesign.textTertiaryOf(context)),
-                            );
-                          },
-                        ),
-            ),
-            if (total > 1)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${index + 1}/$total',
-                    style: AppTextStyles.bodySmallOf(context).copyWith(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+  Widget _footer(BuildContext context, Expense e) {
+    final added = DateFormat('d MMM yyyy, h:mm a').format(e.createdAt);
+    final by = e.createdBy?.trim() ?? '';
+    return Padding(
+      padding: const EdgeInsets.only(left: 16),
+      child: Text(
+        by.isEmpty ? 'Added $added' : 'Added $added by $by',
+        style: AppTextStyles.captionOf(context),
       ),
     );
-  }
-
-  bool _isBillFileMissing(String path) =>
-      !kIsWeb && path.isNotEmpty && !path.startsWith('http') && !File(path).existsSync();
-
-  ImageProvider _getImageProvider(String path) {
-    if (kIsWeb) {
-      return NetworkImage(path);
-    }
-    return FileImage(File(path));
-  }
-
-  void _viewFullImage(String path, int initialIndex) {
-    final billPaths = widget.expense.billPaths;
-    final imagePaths = billPaths.where((p) => !p.toLowerCase().endsWith('.pdf')).toList();
-    
-    // If clicking on a PDF or no images, show simple dialog
-    if (path.toLowerCase().endsWith('.pdf') || imagePaths.isEmpty) {
-      showDialog(
-        context: context,
-        builder: (context) => Dialog(
-          backgroundColor: Colors.transparent,
-          child: Stack(
-            children: [
-              Center(
-                child: path.toLowerCase().endsWith('.pdf')
-                    ? Container(
-                        padding: EdgeInsets.all(AppDesign.screenHorizontalPadding * 2),
-                        decoration: BoxDecoration(
-                          color: AppDesign.surfaceElevatedOf(context),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppDesign.borderOf(context)),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.picture_as_pdf,
-                              size: 64,
-                              color: AppDesign.error,
-                            ),
-                            const Gap(16),
-                            Text(
-                              'PDF Document',
-                              style: AppTextStyles.bodyLargeOf(context).copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const Gap(8),
-                            Text(
-                              path.split(RegExp(r'[/\\]')).last,
-                              style: AppTextStyles.bodySmallOf(context),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      )
-                    : Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: AppDesign.surfaceElevatedOf(context),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppDesign.borderOf(context)),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.broken_image, size: 64, color: AppDesign.textTertiaryOf(context)),
-                            const Gap(12),
-                            Text(
-                              'Image no longer available',
-                              style: AppTextStyles.bodyMediumOf(context),
-                            ),
-                          ],
-                        ),
-                      ),
-              ),
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 8,
-                right: 16,
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white, size: 24),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      return;
-    }
-
-    // Find the index in the image paths list
-    final imageIndex = imagePaths.indexWhere((p) => p == path);
-    final startIndex = imageIndex >= 0 ? imageIndex : 0;
-
-    showDialog(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (context) => _ImageViewerDialog(
-        imagePaths: imagePaths,
-        initialIndex: startIndex,
-        getImageProvider: _getImageProvider,
-        isBillFileMissing: _isBillFileMissing,
-      ),
-    );
-  }
-
-  Color _getCategoryColor(String head) {
-    switch (head) {
-      case 'Travel':
-        return AppDesign.categoryTravel;
-      case 'Accommodation':
-        return AppDesign.categoryAccommodation;
-      case 'Food':
-        return AppDesign.categoryFood;
-      case 'Event':
-        return AppDesign.categoryEvent;
-      case 'Miscellaneous':
-        return AppDesign.categoryMisc;
-      case 'Subscription':
-        return AppDesign.categorySubscription;
-      default:
-        return AppDesign.categoryMisc;
-    }
   }
 
   Future<void> _deleteExpense() async {
@@ -536,8 +392,10 @@ class _ExpenseDetailViewScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete expense?'),
-        content: const Text(
-          'Are you sure you want to delete this expense entry? This action cannot be undone and the record will be permanently removed from the database.',
+        content: Text(
+          '${widget.expense.subHead ?? widget.expense.head} of '
+          '${formatInr(widget.expense.amount)} will be removed from this trip. '
+          "This can't be undone.",
         ),
         actions: [
           TextButton(
@@ -546,194 +404,210 @@ class _ExpenseDetailViewScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
-
-    if (confirmed == true && mounted) {
-      try {
-        await ref
-            .read(expensesProvider(widget.trip.id!).notifier)
-            .deleteExpense(widget.expense.id!);
-        
-        if (mounted) {
-          Navigator.pop(context); // Close detail view
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Expense deleted successfully'),
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ErrorHandler.showError(context, e);
-        }
-      }
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(expensesProvider(widget.trip.id!).notifier).deleteExpense(widget.expense.id!);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(const SnackBar(content: Text('Expense deleted')));
+    } catch (err) {
+      if (mounted) ErrorHandler.showError(context, err);
     }
   }
 }
 
-class _ImageViewerDialog extends StatefulWidget {
-  final List<String> imagePaths;
-  final int initialIndex;
-  final ImageProvider Function(String) getImageProvider;
-  final bool Function(String) isBillFileMissing;
+/// Bill tile: image thumbnail, PDF tile, or "File not found".
+class _BillThumb extends StatelessWidget {
+  final String path;
+  final String? label;
+  final VoidCallback onTap;
 
-  const _ImageViewerDialog({
-    required this.imagePaths,
-    required this.initialIndex,
-    required this.getImageProvider,
-    required this.isBillFileMissing,
-  });
+  const _BillThumb({required this.path, required this.onTap, this.label});
 
   @override
-  State<_ImageViewerDialog> createState() => _ImageViewerDialogState();
+  Widget build(BuildContext context) {
+    final missing = _isMissing(path);
+    final warn = tripStatusColor(context, 'In-process');
+    final secondary = AppDesign.textSecondaryOf(context);
+
+    Widget placeholder(IconData icon, String text, Color color) => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 32, color: color),
+            const Gap(6),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.captionOf(context).copyWith(color: color, fontWeight: FontWeight.w600),
+            ),
+          ],
+        );
+
+    final Widget content;
+    if (missing) {
+      content = placeholder(Icons.error_outline, 'File not\nfound', warn);
+    } else if (_isPdf(path)) {
+      content = placeholder(Icons.picture_as_pdf_outlined, 'PDF', secondary);
+    } else {
+      content = Image(
+        image: ResizeImage(_imageOf(path), width: 360),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => placeholder(Icons.broken_image_outlined, "Can't show", secondary),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: label == null ? 'Open bill' : 'Open bill $label',
+      child: Material(
+        color: AppDesign.surfaceElevatedOf(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: missing ? warn : AppDesign.borderOf(context)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 120,
+            height: 160,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                content,
+                if (label != null)
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        label!,
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _ImageViewerDialogState extends State<_ImageViewerDialog> {
-  late PageController _pageController;
-  late int _currentIndex;
-  final Map<int, TransformationController> _transformationControllers = {};
+/// Full-screen viewer for all bills of an expense: swipe between them,
+/// pinch to zoom images, open PDFs in another app.
+class BillViewer extends StatefulWidget {
+  final List<String> paths;
+  final int initialIndex;
+
+  const BillViewer({super.key, required this.paths, this.initialIndex = 0});
 
   @override
-  void initState() {
-    super.initState();
-    _currentIndex = widget.initialIndex;
-    _pageController = PageController(initialPage: widget.initialIndex);
-  }
+  State<BillViewer> createState() => _BillViewerState();
+}
+
+class _BillViewerState extends State<BillViewer> {
+  late final PageController _controller = PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
 
   @override
   void dispose() {
-    for (var controller in _transformationControllers.values) {
-      controller.dispose();
-    }
-    _transformationControllers.clear();
-    _pageController.dispose();
+    _controller.dispose();
     super.dispose();
-  }
-
-  TransformationController _getControllerForIndex(int index) {
-    if (!_transformationControllers.containsKey(index)) {
-      _transformationControllers[index] = TransformationController();
-    }
-    return _transformationControllers[index]!;
   }
 
   @override
   Widget build(BuildContext context) {
-    final safePadding = MediaQuery.of(context).padding;
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          // Image viewer with PageView for swiping
-          PageView.builder(
-            controller: _pageController,
-            physics: const PageScrollPhysics(),
-            itemCount: widget.imagePaths.length,
-            onPageChanged: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-            itemBuilder: (context, index) {
-              final path = widget.imagePaths[index];
-              
-              if (widget.isBillFileMissing(path)) {
-                return Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: AppDesign.surfaceElevatedOf(context),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.broken_image, size: 64, color: AppDesign.textTertiaryOf(context)),
-                        const Gap(12),
-                        Text(
-                          'Image no longer available',
-                          style: AppTextStyles.bodyMediumOf(context),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-
-              return Center(
-                child: InteractiveViewer(
-                  transformationController: _getControllerForIndex(index),
-                  minScale: 0.5,
-                  maxScale: 4.0,
-                  boundaryMargin: const EdgeInsets.all(double.infinity),
-                  panEnabled: true,
-                  scaleEnabled: true,
-                  child: Image(
-                    image: widget.getImageProvider(path),
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: AppDesign.surfaceElevatedOf(context),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(Icons.broken_image, size: 64, color: AppDesign.textTertiaryOf(context)),
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
+    final total = widget.paths.length;
+    return Theme(
+      data: ThemeData.dark(useMaterial3: true).copyWith(
+        textTheme: ThemeData.dark().textTheme.apply(fontFamily: AppTextStyles.fontFamily),
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.pop(context),
           ),
+          title: Text(total == 1 ? 'Bill' : 'Bill ${_index + 1} of $total'),
+        ),
+        body: PageView.builder(
+          controller: _controller,
+          itemCount: total,
+          onPageChanged: (i) => setState(() => _index = i),
+          itemBuilder: (context, i) => _page(context, widget.paths[i]),
+        ),
+      ),
+    );
+  }
 
-          // Close button - top right with safe area padding
-          Positioned(
-            top: safePadding.top + 8,
-            right: 16,
-            child: Material(
-              color: Colors.black.withValues(alpha: 0.5),
-              shape: const CircleBorder(),
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 24),
-                onPressed: () => Navigator.pop(context),
-                tooltip: 'Close',
-              ),
+  Widget _page(BuildContext context, String path) {
+    Widget message(IconData icon, String title, String body, {Widget? action}) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 56, color: Colors.white70),
+                const Gap(16),
+                Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                const Gap(8),
+                Text(body, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                if (action != null) ...[const Gap(24), action],
+              ],
             ),
           ),
+        );
 
-          // Image counter - bottom center (only if multiple images)
-          if (widget.imagePaths.length > 1)
-            Positioned(
-              bottom: safePadding.bottom + 16,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '${_currentIndex + 1} / ${widget.imagePaths.length}',
-                    style: AppTextStyles.bodyMediumOf(context).copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+    if (_isMissing(path)) {
+      return message(
+        Icons.error_outline,
+        'File not found',
+        'This bill is no longer on this phone. Re-attach it by editing the expense.',
+      );
+    }
+    if (_isPdf(path)) {
+      return message(
+        Icons.picture_as_pdf_outlined,
+        'PDF bill',
+        path.split(RegExp(r'[/\\]')).last,
+        action: FilledButton.icon(
+          onPressed: () => OpenFilex.open(path, type: 'application/pdf'),
+          icon: const Icon(Icons.open_in_new),
+          label: const Text('Open in PDF viewer'),
+        ),
+      );
+    }
+    return InteractiveViewer(
+      minScale: 1,
+      maxScale: 5,
+      child: Center(
+        child: Image(
+          image: _imageOf(path),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => message(
+            Icons.broken_image_outlined,
+            "Can't show this bill",
+            'The file may be damaged.',
+          ),
+        ),
       ),
     );
   }
