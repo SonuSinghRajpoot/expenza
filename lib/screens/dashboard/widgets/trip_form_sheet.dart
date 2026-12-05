@@ -7,6 +7,7 @@ import '../../../core/theme/app_design.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/trip.dart';
 import '../../../providers/trip_provider.dart';
+import '../../../widgets/date_range_sheet.dart';
 
 /// Opens the New Trip / Edit Trip bottom sheet. Returns the saved trip, or
 /// null if cancelled.
@@ -86,12 +87,12 @@ class _TripFormSheetState extends ConsumerState<TripFormSheet> {
       return;
     }
     final end = _endDate == null || _endDate!.isBefore(_startDate) ? _startDate : _endDate!;
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await showDateRangeSheet(
+      context,
       firstDate: first,
       lastDate: last,
-      initialDateRange: DateTimeRange(start: _startDate, end: end),
-      helpText: 'Trip dates',
+      initialRange: DateTimeRange(start: _startDate, end: end),
+      title: 'Trip dates',
     );
     if (picked != null) {
       setState(() {

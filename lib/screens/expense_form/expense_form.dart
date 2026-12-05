@@ -23,6 +23,7 @@ import '../../core/utils/remark_builder.dart';
 import '../../core/services/pdf_import.dart';
 import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
+import '../../widgets/date_range_sheet.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -1103,12 +1104,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     final start = _clampDay(_startDate, first, last);
     var end = _clampDay(_endDate, first, last);
     if (end.isBefore(start)) end = start;
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await showDateRangeSheet(
+      context,
       firstDate: first,
       lastDate: last,
-      initialDateRange: DateTimeRange(start: start, end: end),
-      helpText: _selectedHead == 'Accommodation'
+      initialRange: DateTimeRange(start: start, end: end),
+      title: _selectedHead == 'Accommodation'
           ? 'Check-in and check-out'
           : 'Expense dates',
     );

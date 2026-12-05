@@ -188,3 +188,11 @@ Share a file → **Add to Existing Expense** (use a trip with several expenses).
 | O5 | Add an expense in a new trip and choose a city. | The city list still offers all Indian cities; after saving, the trip card shows that city. | [ ] |
 | O6 | Open a trip with expenses → ⋮ → **Edit Trip**; move the start date after an expense. Save. | A message: "N expenses are outside these dates (…)". Nothing is saved until the dates include them. | [ ] |
 | O7 | Edit a trip and save valid dates. | Name and dates update; its cities are unchanged. | [ ] |
+
+## P. Date range picker
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| P1 | New Trip → tap **Trip dates** (also: expense with "Spans multiple days", or Accommodation). | A bottom sheet with a scrolling calendar; **Cancel** and **Save** at the bottom. | [ ] |
+| P2 | Tap a start day, then an end day. | Both are circled, the days between are shaded, and the top line shows "start → end · N days". | [ ] |
+| P3 | Tap one day and Save. | A single-day range is saved. | [ ] |
+| P4 | Look at days outside the allowed dates (outside the trip, for expenses). | Greyed out and can't be tapped. | [ ] |
