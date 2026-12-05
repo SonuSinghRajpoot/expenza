@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/expense.dart';
 import '../models/trip.dart';
 import '../providers/trip_provider.dart';
 import '../screens/expense_form/expense_form.dart';
@@ -203,32 +204,29 @@ class _SharingListenerState extends ConsumerState<SharingListener>
     final images = await _toImages(files);
     if (images == null || !mounted) return;
 
-    final updated = expense.copyWith(billPaths: [...expense.billPaths, ...images]);
-    await ref.read(expensesProvider(trip.id!).notifier).updateExpense(updated);
-    if (!mounted) return;
-
+    // Open the expense for review with the new bills added. Save keeps them;
+    // Close/Back leaves the expense unchanged (e.g. wrong expense picked).
     final label = (expense.notes?.trim().isNotEmpty ?? false)
         ? expense.notes!.trim()
         : (expense.subHead ?? expense.head);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Added ${images.length} ${images.length == 1 ? 'image' : 'images'} to "$label".',
-        ),
-        action: SnackBarAction(
-          label: 'Open',
-          onPressed: () {
-            if (!mounted) return;
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) =>
-                    ExpenseFormScreen(tripId: trip.id!, expense: updated),
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push<Expense>(
+          MaterialPageRoute(
+            builder: (context) => ExpenseFormScreen(
+              tripId: trip.id!,
+              expense: expense,
+              addedBillPaths: images,
+            ),
+          ),
+        )
+        .then((saved) {
+          if (!mounted) return;
+          _showSnackBar(
+            saved != null
+                ? 'Added ${images.length} ${images.length == 1 ? 'bill' : 'bills'} to "$label".'
+                : 'Cancelled. "$label" was not changed.',
+          );
+        });
   }
 
   /// Reads trips, retrying once with a fresh load if the provider is in an

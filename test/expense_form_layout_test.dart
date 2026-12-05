@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:field_expense_manager/models/expense.dart';
 import 'package:field_expense_manager/models/trip.dart';
 import 'package:field_expense_manager/providers/trip_provider.dart';
 import 'package:field_expense_manager/screens/expense_form/expense_form.dart';
@@ -20,7 +23,7 @@ class _FakeTrips extends TripListNotifier {
       ];
 }
 
-Future<void> _pumpForm(WidgetTester tester) async {
+Future<void> _pumpForm(WidgetTester tester, {Widget? screen}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -36,7 +39,7 @@ Future<void> _pumpForm(WidgetTester tester) async {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const ExpenseFormScreen(tripId: 1),
+                    builder: (_) => screen ?? const ExpenseFormScreen(tripId: 1),
                   ),
                 ),
                 child: const Text('open form'),
@@ -101,5 +104,33 @@ void main() {
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
     expect(find.byType(ExpenseFormScreen), findsOneWidget);
+  });
+
+  testWidgets('shared bills added to an existing expense: Close cancels and cleans up',
+      (tester) async {
+    final file = File('${Directory.systemTemp.path}/expenza_added_bill_test.jpg')
+      ..writeAsBytesSync([0xFF, 0xD8, 0xFF]);
+    final expense = Expense(
+      id: 7,
+      tripId: 1,
+      head: 'Food',
+      subHead: 'Lunch',
+      startDate: DateTime(2026, 12, 2),
+      endDate: DateTime(2026, 12, 2),
+      city: 'Delhi',
+      amount: 450,
+      createdAt: DateTime(2026, 12, 2),
+    );
+    await _pumpForm(
+      tester,
+      screen: ExpenseFormScreen(tripId: 1, expense: expense, addedBillPaths: [file.path]),
+    );
+    expect(find.textContaining('1 shared bill was added'), findsOneWidget);
+    expect(find.text('Edit Expense'), findsOneWidget);
+
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseFormScreen), findsNothing); // closed, no prompt
+    expect(file.existsSync(), isFalse); // unsaved bill removed
   });
 }

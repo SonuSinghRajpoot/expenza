@@ -31,6 +31,10 @@ class ExpenseFormScreen extends ConsumerStatefulWidget {
   final String? initialSubHead;
   final Map<String, dynamic>? initialData;
 
+  /// Bills shared into the app for an existing [expense]: shown in its
+  /// Evidence, kept only if the user taps Save, deleted otherwise.
+  final List<String> addedBillPaths;
+
   const ExpenseFormScreen({
     super.key,
     required this.tripId,
@@ -38,6 +42,7 @@ class ExpenseFormScreen extends ConsumerStatefulWidget {
     this.initialHead,
     this.initialSubHead,
     this.initialData,
+    this.addedBillPaths = const [],
   });
 
   @override
@@ -79,6 +84,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   String? _initialSnapshot;
   bool _isDirty = false;
   bool _allowPop = false;
+  bool _addedBillsSaved = false;
 
   /// Shows the end date (date range) for expenses spanning several days.
   /// Accommodation always has a check-in / check-out range.
@@ -129,7 +135,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _selectedSubHead = widget.expense!.subHead; // Restore subHead
       _startDate = widget.expense!.startDate;
       _endDate = widget.expense!.endDate;
-      _billPaths = List<String>.from(widget.expense!.billPaths);
+      _billPaths = [...widget.expense!.billPaths, ...widget.addedBillPaths];
       _isMultiDay = !_isSameDay(_startDate, _endDate);
     } else if (widget.initialData != null) {
       final data = widget.initialData!;
@@ -471,6 +477,15 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   @override
   void dispose() {
+    // Shared bills that were not saved are removed from the phone.
+    if (!_addedBillsSaved && widget.addedBillPaths.isNotEmpty) {
+      for (final path in widget.addedBillPaths) {
+        try {
+          final file = File(path);
+          if (file.existsSync()) file.deleteSync();
+        } catch (_) {}
+      }
+    }
     for (final c in [
       _amountController,
       _cityController,
@@ -530,6 +545,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (widget.addedBillPaths.isNotEmpty) ...[
+                  _buildAddedBillsNotice(),
+                  const Gap(20),
+                ],
                 _buildSectionHeader('Amount'),
                 _buildAmountField(),
                 const Gap(24),
@@ -989,6 +1008,36 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     );
   }
 
+  /// Tells the user the shared bills are added but not yet saved.
+  Widget _buildAddedBillsNotice() {
+    final primary = Theme.of(context).colorScheme.primary;
+    final count = widget.addedBillPaths.length;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+        border: Border.all(color: primary.withValues(alpha: 0.30)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.attach_file_rounded, color: primary, size: 20),
+          const Gap(10),
+          Expanded(
+            child: Text(
+              '$count shared ${count == 1 ? 'bill was' : 'bills were'} added to '
+              'Evidence below. Tap Save Expense to keep '
+              '${count == 1 ? 'it' : 'them'}, or \u2715 to cancel if this '
+              'is the wrong expense.',
+              style: AppTextStyles.bodyMediumOf(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1359,6 +1408,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
         if (mounted) {
           _allowPop = true;
+          _addedBillsSaved = true;
           Navigator.pop(context, expense);
         }
       } catch (e) {
