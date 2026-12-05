@@ -14,7 +14,80 @@ import '../../data/database/database_helper.dart';
 /// Manages persistent local backup and auto-restore of all Account & Gemini settings.
 /// Saves to external/public storage (Documents/Expenza and Download/Expenza) so that
 /// configurations survive app uninstalls and can be automatically restored on new installs.
+/// What the last backup attempt achieved.
+enum BackupOutcome {
+  /// Written to a file in phone storage (survives reinstalling the app).
+  savedToFile,
+
+  /// Kept only inside the app: phone storage could not be written.
+  savedInAppOnly,
+
+  /// No profile or Gemini key yet, so there was nothing to back up.
+  nothingToSave,
+}
+
+/// The real state of the account backup, for the Backup screen.
+class BackupStatus {
+  /// When a backup last reached phone storage.
+  final DateTime? lastFileBackup;
+
+  /// Folder of that backup, e.g. "/storage/emulated/0/Documents/Expenza".
+  final String? location;
+
+  /// Set when the most recent attempt could not write to phone storage.
+  final DateTime? lastFailure;
+
+  /// False until a backup has run with outcome tracking (older versions
+  /// only stored attempt times, which also counted failed attempts).
+  final bool recorded;
+
+  const BackupStatus({
+    this.lastFileBackup,
+    this.location,
+    this.lastFailure,
+    this.recorded = true,
+  });
+
+  bool get isFailing =>
+      lastFailure != null &&
+      (lastFileBackup == null || lastFailure!.isAfter(lastFileBackup!));
+}
+
 class AccountBackupService {
+  static const String _statusOkKey = 'account_backup_last_ok';
+  static const String _statusFailKey = 'account_backup_last_fail';
+
+  /// Reads the recorded outcome of the latest backups. With no record yet
+  /// (first run after updating), runs one backup to find out for real.
+  Future<BackupStatus> getStatus() async {
+    final status = await _readStatus();
+    if (status.recorded || kIsWeb) return status;
+    final outcome = await syncAccountBackup();
+    if (outcome == BackupOutcome.nothingToSave) return status;
+    return _readStatus();
+  }
+
+  Future<BackupStatus> _readStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    DateTime? okTime;
+    String? location;
+    final ok = prefs.getString(_statusOkKey);
+    if (ok != null) {
+      try {
+        final map = jsonDecode(ok) as Map<String, dynamic>;
+        okTime = DateTime.tryParse(map['time'] as String? ?? '');
+        location = map['dir'] as String?;
+      } catch (_) {}
+    }
+    final fail = prefs.getString(_statusFailKey);
+    return BackupStatus(
+      lastFileBackup: okTime,
+      location: location,
+      lastFailure: fail == null ? null : DateTime.tryParse(fail),
+      recorded: ok != null || fail != null,
+    );
+  }
+
   static final AccountBackupService _instance =
       AccountBackupService._internal();
   factory AccountBackupService() => _instance;
@@ -136,12 +209,12 @@ class AccountBackupService {
   }
 
   /// Synchronizes full Account profile + Gemini settings into persistent local storage.
-  Future<void> syncAccountBackup({
+  Future<BackupOutcome> syncAccountBackup({
     UserProfile? profile,
     List<GeminiKey>? keys,
     String? activeModel,
   }) async {
-    if (_isRestoring) return; // Prevent loop during restore
+    if (_isRestoring) return BackupOutcome.nothingToSave; // Prevent loop during restore
 
     try {
       // 1. Fetch current profile if not provided
@@ -176,7 +249,7 @@ class AccountBackupService {
 
       // Don't save empty/useless backups
       if (currentProfile == null && (currentKeys.isEmpty)) {
-        return;
+        return BackupOutcome.nothingToSave;
       }
 
       final backupData = {
@@ -196,10 +269,11 @@ class AccountBackupService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_spBackupKey, jsonStr);
 
-      if (kIsWeb) return;
+      if (kIsWeb) return BackupOutcome.savedToFile;
 
       // Write to persistent external storage directories
       final candidateDirs = await _getPersistentCandidateDirs();
+      String? savedDir;
       for (final dir in candidateDirs) {
         try {
           if (!await dir.exists()) {
@@ -207,12 +281,32 @@ class AccountBackupService {
           }
           final file = File(p.join(dir.path, _configFileName));
           await file.writeAsString(jsonStr, flush: true);
+          // Only shared storage survives uninstalling; the app's own
+          // folders don't, so they don't count as a real backup.
+          final shared = dir.path.startsWith('/storage/') && !dir.path.contains('/Android/data/');
+          if (shared) savedDir ??= dir.path;
         } catch (e) {
           debugPrint('AccountBackupService: failed writing to ${dir.path}: $e');
         }
       }
+
+      // Record the real outcome so the Backup screen never claims success
+      // when nothing reached phone storage.
+      final now = DateTime.now().toIso8601String();
+      if (savedDir != null) {
+        await prefs.setString(_statusOkKey, jsonEncode({'time': now, 'dir': savedDir}));
+        await prefs.remove(_statusFailKey);
+        return BackupOutcome.savedToFile;
+      }
+      await prefs.setString(_statusFailKey, now);
+      return BackupOutcome.savedInAppOnly;
     } catch (e) {
       debugPrint('AccountBackupService.syncAccountBackup error: $e');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_statusFailKey, DateTime.now().toIso8601String());
+      } catch (_) {}
+      return BackupOutcome.savedInAppOnly;
     }
   }
 

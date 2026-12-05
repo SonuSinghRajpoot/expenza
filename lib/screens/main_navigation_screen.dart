@@ -115,15 +115,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               label: 'Expenses',
             ),
             BottomNavigationBarItem(
-              icon: PremiumIcon(
-                svgPath: AppIcons.account,
-                color: unselectedColor,
-              ),
-              activeIcon: PremiumIcon(
-                svgPath: AppIcons.account,
-                color: primaryColor,
-              ),
-              label: 'Accounts',
+              icon: Icon(Icons.settings_outlined, color: unselectedColor),
+              activeIcon: Icon(Icons.settings, color: primaryColor),
+              label: 'Settings',
             ),
           ],
         ),
