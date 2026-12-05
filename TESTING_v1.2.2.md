@@ -165,3 +165,15 @@ Open a trip → **Add Expense** → **Manual Entry**, and also edit an existing 
 | M2 | Tap **Save Expense**. | Closes; "Added N bills to …"; opening the expense again shows the bills. | [ ] |
 | M3 | Repeat M1, then tap **✕** (or Back) without changing anything. | Closes at once; "Cancelled. … was not changed."; the expense has only its old bills. | [ ] |
 | M4 | Repeat M1, change the amount, then tap ✕. | "Discard changes?"; **Discard** leaves the expense unchanged. | [ ] |
+
+## N. "Add to which expense?" list
+Share a file → **Add to Existing Expense** (use a trip with several expenses).
+
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| N1 | Look at the list. | Grouped under date headings (Today / Yesterday / date), newest first. Each row: coloured category icon, sub-head as title, bold ₹ amount on the right, city and remark on one line, and **No bill** or 📎 count. | [ ] |
+| N2 | Drag the sheet up / down. | Opens at about 3/4 height; drags to almost full screen or smaller. | [ ] |
+| N3 | Tap **Filters**. | A pane opens with Category chips (with counts) for the categories in this trip. Closed by default. | [ ] |
+| N4 | Pick a category, then a sub-category. | The list narrows; the button shows **Filters (n)**; **Clear filters** resets. | [ ] |
+| N5 | Turn on **Show expenses without a bill first**. | A "Without a bill" group appears at the top. | [ ] |
+| N6 | Tap a row. | That expense opens in edit mode with the shared bills added (section M). | [ ] |

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_design.dart';
 
 /// One icon per head, all from the outlined Material set so they look alike.
 const Map<String, IconData> _headIcons = {
@@ -58,4 +59,22 @@ const Map<String, Map<String, IconData>> _subHeadIcons = {
 IconData getExpenseIcon(String head, String? subHead) {
   final subHeadIcon = subHead == null ? null : _subHeadIcons[head]?[subHead];
   return subHeadIcon ?? _headIcons[head] ?? Icons.receipt_outlined;
+}
+
+/// Colour for an expense head, matching the trip list and expense details.
+Color getExpenseHeadColor(String head) {
+  switch (head) {
+    case 'Travel':
+      return AppDesign.categoryTravel;
+    case 'Accommodation':
+      return AppDesign.categoryAccommodation;
+    case 'Food':
+      return AppDesign.categoryFood;
+    case 'Event':
+      return AppDesign.categoryEvent;
+    case 'Subscription':
+      return AppDesign.categorySubscription;
+    default:
+      return AppDesign.categoryMisc;
+  }
 }
