@@ -10,17 +10,38 @@ class GeminiRepository {
   static const String _keysKey = 'gemini_keys';
   static const String _modelKey = 'gemini_model_version';
 
-  static const String defaultModel = 'gemini-3.7-flash';
+  /// Gemini models offered in Profile → Gemini AI (Google's current lineup,
+  /// December 2026). Any other model name can still be entered by hand.
+  static const String defaultModel = 'gemini-3.8-flash';
   static const List<String> presetModels = [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+  ];
+
+  /// Models Google has retired or redirects to a newer one. A saved choice of
+  /// one of these is moved to [defaultModel] automatically.
+  static const Set<String> retiredModels = {
     'gemini-3.7-flash',
     'gemini-2.5-flash',
     'gemini-2.5-pro',
-  ];
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+    'gemini-1.5-pro',
+  };
+
+  static bool isRetired(String model) =>
+      retiredModels.contains(model.trim().toLowerCase());
 
   Future<String> getSelectedModel() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_modelKey);
     if (saved != null && saved.trim().isNotEmpty) {
+      if (isRetired(saved)) {
+        // Move users off a retired model so AI-Scan keeps working.
+        await prefs.setString(_modelKey, defaultModel);
+        return defaultModel;
+      }
       return saved.trim();
     }
     return defaultModel;

@@ -672,7 +672,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
                           ],
                         ),
                       ),
-                      if (preset == 'gemini-3.7-flash')
+                      if (preset == GeminiRepository.defaultModel)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -771,7 +771,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
                             controller: _customModelController,
                             style: AppTextStyles.bodyMediumOf(context),
                             decoration: InputDecoration(
-                              hintText: 'e.g. gemini-3.8-flash, gemini-3.7-pro',
+                              hintText: 'e.g. gemini-4-neon',
                               isDense: true,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -906,12 +906,12 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
 
   String _getModelDescription(String model) {
     switch (model) {
-      case 'gemini-3.7-flash':
-        return 'Latest generation with hybrid reasoning & multimodal accuracy';
-      case 'gemini-2.5-flash':
-        return 'Fast, balanced performance for receipts and invoices';
-      case 'gemini-2.5-pro':
-        return 'High reasoning capability for complex or low-quality documents';
+      case 'gemini-3.8-flash':
+        return 'Recommended: fast and accurate for receipts and invoices';
+      case 'gemini-3.5-flash-lite':
+        return 'Fastest and lowest cost; good for clear, simple bills';
+      case 'gemini-4-hydrogen':
+        return 'Newest generation; best for difficult or multi-page documents';
       default:
         return 'Custom Gemini model';
     }

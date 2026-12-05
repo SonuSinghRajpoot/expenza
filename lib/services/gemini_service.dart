@@ -237,7 +237,12 @@ class GeminiService {
     String model,
     List<String> availableHeads,
   ) {
-    final isGemini3 = model.toLowerCase().startsWith('gemini-3');
+    // Gemini 3 and newer (e.g. gemini-4-hydrogen).
+    final major = int.tryParse(
+          RegExp(r'^gemini-(\d+)').firstMatch(model.toLowerCase())?.group(1) ?? '',
+        ) ??
+        0;
+    final isGemini3 = major >= 3;
     return gai.GenerationConfig(
       candidateCount: 1,
       temperature: isGemini3 ? null : 0.0,
