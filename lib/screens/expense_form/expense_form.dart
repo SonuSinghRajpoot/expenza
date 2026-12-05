@@ -1051,7 +1051,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               '$count shared ${count == 1 ? 'bill was' : 'bills were'} added to '
               'Evidence below. Tap Save Expense to keep '
               '${count == 1 ? 'it' : 'them'}, or \u2715 to cancel if this '
-              'is the wrong expense.',
+              'is the wrong expense (or tap Cancel).',
               style: AppTextStyles.bodyMediumOf(context),
             ),
           ),

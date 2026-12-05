@@ -71,6 +71,7 @@ void main() {
     expect(find.text('PDF'), findsOneWidget);
     expect(find.text('Save Expense'), findsOneWidget);
     expect(find.byType(CloseButton), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Cancel'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -128,7 +129,7 @@ void main() {
     expect(find.textContaining('1 shared bill was added'), findsOneWidget);
     expect(find.text('Edit Expense'), findsOneWidget);
 
-    await tester.tap(find.byType(CloseButton));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(find.byType(ExpenseFormScreen), findsNothing); // closed, no prompt
     expect(file.existsSync(), isFalse); // unsaved bill removed
