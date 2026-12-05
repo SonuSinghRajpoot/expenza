@@ -24,6 +24,7 @@ import '../../core/services/pdf_import.dart';
 import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
 import '../../widgets/date_range_sheet.dart';
+import '../../widgets/progress_dialog.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -327,7 +328,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Keep editing'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Discard'),
           ),
@@ -390,11 +391,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   Future<void> _analyzeSharedFiles() async {
     // Show loading
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const Center(child: CircularProgressIndicator()),
-    );
+    showProgressDialog(context, 'Reading the bill with AI…');
 
     try {
       final geminiRepo = GeminiRepository();
@@ -420,7 +417,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('No valid images to analyze.'),
-              backgroundColor: Colors.orange,
             ),
           );
         }
@@ -834,7 +830,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Change'),
             ),
-            FilledButton(
+            TextButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Use anyway'),
             ),
@@ -1124,7 +1120,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Expense'),
+        title: const Text('Delete expense?'),
         content: const Text(
           'Are you sure you want to delete this expense? This action cannot be undone.',
         ),
@@ -1133,9 +1129,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -1199,7 +1197,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               content: Text(
                 'Expense start date cannot be before trip start date (${DateFormat('dd MMM yyyy').format(trip.startDate)})',
               ),
-              backgroundColor: Colors.redAccent,
             ),
           );
           return;
@@ -1212,7 +1209,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               content: Text(
                 'Expense start date cannot be after trip end date (${DateFormat('dd MMM yyyy').format(trip.endDate!)})',
               ),
-              backgroundColor: Colors.redAccent,
             ),
           );
           return;
@@ -1225,7 +1221,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               content: Text(
                 'Expense end date cannot be before trip start date (${DateFormat('dd MMM yyyy').format(trip.startDate)})',
               ),
-              backgroundColor: Colors.redAccent,
             ),
           );
           return;
@@ -1237,7 +1232,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               content: Text(
                 'Expense end date cannot be after trip end date (${DateFormat('dd MMM yyyy').format(trip.endDate!)})',
               ),
-              backgroundColor: Colors.redAccent,
             ),
           );
           return;
@@ -1306,7 +1300,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         final shouldProceed = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Duplicate Expense?'),
+            title: const Text('Possible duplicate'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1340,7 +1334,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Cancel'),
               ),
-              FilledButton(
+              TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text('Add Anyway'),
               ),

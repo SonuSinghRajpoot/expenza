@@ -26,9 +26,6 @@ Future<T?> _showSheet<T>(
     context: context,
     isScrollControlled: scrollable,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (ctx) {
       final header = Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -235,9 +232,6 @@ Future<Expense?> showExistingExpensePicker(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (ctx) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.75,

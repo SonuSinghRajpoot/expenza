@@ -196,3 +196,16 @@ Share a file → **Add to Existing Expense** (use a trip with several expenses).
 | P2 | Tap a start day, then an end day. | Both are circled, the days between are shaded, and the top line shows "start → end · N days". | [ ] |
 | P3 | Tap one day and Save. | A single-day range is saved. | [ ] |
 | P4 | Look at days outside the allowed dates (outside the trip, for expenses). | Greyed out and can't be tapped. | [ ] |
+
+## Q. Material 3 consistency (dialogs, sheets, snackbars, notifications, permissions, settings)
+| # | Steps | Expected | ✔ |
+|---|---|---|---|
+| Q1 | Open any confirmation (delete an expense, delete a trip, reopen trip, discard changes). | Rounded dialog (larger corners), sentence-case title ("Delete expense?"), buttons as text on the right; **Delete** in red text. | [ ] |
+| Q2 | Trigger any message (save an expense, cancel a share, export). | Snackbar floats above the bottom with a dark neutral background in light mode (no red/orange/green), light background in dark mode. Errors have a ✕ to close. | [ ] |
+| Q3 | Trip → ⋮ → **Update status**; Trip → **Add advance**; tap an advance. | All open as bottom sheets with a drag handle; the advance form stays above the keyboard. | [ ] |
+| Q4 | Profile → **Gemini AI** → edit. | Opens full screen with ✕, title "Gemini settings" and the two tabs; adding a key shows **Cancel / Save key** at the bottom. | [ ] |
+| Q5 | AI-scan a bill. | A small dialog "Reading the bill with AI…" with a spinner; Back can't close it. | [ ] |
+| Q6 | Fresh install / clear data, open the app. | **No** permission prompts at launch. | [ ] |
+| Q7 | Export a PDF the first time. | First a short explanation "Save reports to your files?" (Not now / Continue), then Android's settings page only if you tap Continue. Android 13+: the notification permission is asked right after this first export. | [ ] |
+| Q8 | Look at the export notification. | Status-bar icon is a white receipt (not a blank square); title "PDF report ready"; no sound; tap opens the file. In Android settings the channel is called "Report exports". | [ ] |
+| Q9 | Profile screen. | Section headings in blue sentence case (Appearance, Security & privacy, PDF attachments, App updates, Backup…). The **App lock** row toggles when tapping anywhere on it. The non-working "LOG OUT" button is gone. | [ ] |

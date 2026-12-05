@@ -143,34 +143,27 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    String title = 'Edit Profile';
+    String title = 'Edit profile';
     switch (widget.section) {
       case EditProfileSection.official:
-        title = 'Official Details';
+        title = 'Official details';
         break;
       case EditProfileSection.contact:
-        title = 'Contact Information';
+        title = 'Contact information';
         break;
       case EditProfileSection.bank:
-        title = 'Bank Details';
+        title = 'Bank details';
         break;
       case EditProfileSection.upi:
-        title = 'UPI Details';
+        title = 'UPI details';
         break;
       case EditProfileSection.profilePicture:
-        title = 'Profile Picture';
+        title = 'Profile picture';
         break;
     }
 
     return AlertDialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: AppDesign.screenHorizontalPadding,
-        vertical: AppDesign.screenVerticalPadding,
-      ),
-      title: Text(
-        title,
-        style: AppTextStyles.headline2,
-      ),
+      title: Text(title),
       content: SizedBox(
         width: 450,
         child: SingleChildScrollView(
@@ -188,7 +181,7 @@ class _EditProfileDialogState extends ConsumerState<EditProfileDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        TextButton(
           onPressed: _saveProfile,
           child: const Text('Save Changes'),
         ),

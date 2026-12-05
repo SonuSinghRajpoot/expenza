@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../data/repositories/trip_repository.dart';
 import '../../data/repositories/user_repository.dart';
@@ -77,10 +76,6 @@ class TripReportBackup {
     List<Trip> trips, {
     void Function(int done, int total)? onProgress,
   }) async {
-    if (!kIsWeb && Platform.isAndroid) {
-      // Same as exporting from a trip: lets reports go to Internal storage > Expenza.
-      await Permission.manageExternalStorage.request();
-    }
     final repository = TripRepository();
     final profile = await UserRepository().getUserProfile();
     final service = ExportService();

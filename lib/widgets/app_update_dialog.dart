@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/share_session.dart';
 import '../core/services/trip_report_backup.dart';
+import '../core/utils/permission_utils.dart';
 import '../core/theme/app_design.dart';
 import '../core/theme/app_text_styles.dart';
 
@@ -102,7 +103,6 @@ class AppUpdateFlow {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? Colors.orange : null,
       ),
     );
   }
@@ -211,10 +211,6 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     return PopScope(
       canPop: !_downloading,
       child: AlertDialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
         title: const Text('Update available'),
         content: SizedBox(
           width: double.maxFinite,
@@ -235,10 +231,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               if (notes.isNotEmpty) ...[
                 const Gap(12),
                 Text(
-                  "WHAT'S NEW",
-                  style: AppTextStyles.captionOf(context).copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
+                  "What's new",
+                  style: AppTextStyles.bodyMediumOf(context).copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const Gap(6),
@@ -294,7 +289,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text('Later'),
                 ),
-                FilledButton(
+                TextButton(
                   onPressed: _update,
                   child: Text(_error == null ? 'Update' : 'Retry'),
                 ),
@@ -350,6 +345,9 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
       _total = widget.advice.tripsToExport.length * 2;
     });
     try {
+      // Same as exporting from a trip: explain, then ask for file access so
+      // reports can go to Internal storage › Expenza.
+      await PermissionUtils.ensureAllFilesAccess(context);
       final paths = await TripReportBackup.generate(
         widget.advice.tripsToExport,
         onProgress: (done, total) {
@@ -400,10 +398,6 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
     return PopScope(
       canPop: false,
       child: AlertDialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
         icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
         title: const Text('Back up your reports first'),
         content: SizedBox(
@@ -496,7 +490,7 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
                   onPressed: () => Navigator.of(context).pop(false),
                   child: const Text('Cancel'),
                 ),
-                FilledButton(
+                TextButton(
                   onPressed: () => Navigator.of(context).pop(true),
                   child: const Text('Continue update'),
                 ),
@@ -510,7 +504,7 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
                   onPressed: () => Navigator.of(context).pop(true),
                   child: const Text('Update without backup'),
                 ),
-                FilledButton(
+                TextButton(
                   onPressed: _generate,
                   child: const Text('Generate reports'),
                 ),

@@ -11,7 +11,6 @@ import '../core/services/biometric_service.dart';
 import '../core/services/pdf_import.dart';
 import '../core/services/share_intake_service.dart';
 import '../core/services/share_session.dart';
-import '../core/utils/permission_utils.dart';
 import 'share_sheets.dart';
 
 class SharingListener extends ConsumerStatefulWidget {
@@ -30,9 +29,7 @@ class _SharingListenerState extends ConsumerState<SharingListener>
   /// Shares are processed strictly one after another so sheets never stack.
   Future<void> _shareQueue = Future.value();
 
-  bool _initialShareChecked = false;
   bool _launchedWithShare = false;
-  bool _launchPermissionsRequested = false;
 
   @override
   void initState() {
@@ -46,13 +43,8 @@ class _SharingListenerState extends ConsumerState<SharingListener>
       // didChangeAppLifecycleState), so a share is never missed.
       _collectShare(initial: true);
     } else {
-      _initialShareChecked = true;
       ShareSession.markInitialShareChecked(launchedWithShare: false);
     }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeRequestLaunchPermissions();
-    });
   }
 
   @override
@@ -72,28 +64,13 @@ class _SharingListenerState extends ConsumerState<SharingListener>
     final files = await ShareIntakeService.takePendingShare();
     if (initial) {
       _launchedWithShare = files.isNotEmpty;
-      _initialShareChecked = true;
       ShareSession.markInitialShareChecked(launchedWithShare: _launchedWithShare);
     }
     if (files.isNotEmpty) _onSharedFiles(files);
-    if (initial) _maybeRequestLaunchPermissions();
   }
 
   bool get _isLocked =>
       ref.read(appLockEnabledProvider) && !ref.read(isAppUnlockedProvider);
-
-  /// Launch-time permission prompts are deferred until the app is unlocked and
-  /// no share is being handled. A permission dialog pauses the activity, which
-  /// cancels an in-progress biometric prompt and competes with share sheets.
-  /// When the app was opened through a share we skip them for this session.
-  void _maybeRequestLaunchPermissions() {
-    if (!mounted || _launchPermissionsRequested) return;
-    if (!_initialShareChecked || _launchedWithShare || _isLocked) return;
-    _launchPermissionsRequested = true;
-    _shareQueue = _shareQueue.then((_) async {
-      if (mounted) await PermissionUtils.requestLaunchPermissions();
-    });
-  }
 
   void _onSharedFiles(List<SharedFile> files) {
     if (!mounted || files.isEmpty) return;
@@ -246,7 +223,6 @@ class _SharingListenerState extends ConsumerState<SharingListener>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? Colors.orange : null,
       ),
     );
   }
@@ -268,7 +244,6 @@ class _SharingListenerState extends ConsumerState<SharingListener>
         if (pending != null && pending.isNotEmpty) {
           _enqueueShare(pending);
         }
-        _maybeRequestLaunchPermissions();
       });
     });
 

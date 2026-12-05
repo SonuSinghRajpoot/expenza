@@ -4,30 +4,51 @@ import 'package:permission_handler/permission_handler.dart';
 
 /// Utility for requesting Android-standard permissions before camera/gallery/file access.
 class PermissionUtils {
-  /// Request notifications, storage, and gallery permissions on app launch (Android only).
-  /// Requests required launch permissions in a single batch.
-  static Future<void> requestLaunchPermissions() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  static bool _allFilesAccessDeclinedThisSession = false;
 
-    try {
-      final permissionsToRequest = <Permission>[];
-      if (!(await Permission.notification.isGranted)) {
-        permissionsToRequest.add(Permission.notification);
-      }
-      if (!(await Permission.photos.isGranted)) {
-        permissionsToRequest.add(Permission.photos);
-      }
-      if (!(await Permission.storage.isGranted)) {
-        permissionsToRequest.add(Permission.storage);
-      }
+  /// Asks for Android's "All files access" in context, with an explanation
+  /// first (Android opens a settings page, which is confusing without one).
+  /// Used before saving reports to Internal storage › Expenza. Returns true if
+  /// access is granted; when declined, callers save to the app's own folder.
+  /// Declining is remembered for this session so the user is not asked again
+  /// on every export.
+  static Future<bool> ensureAllFilesAccess(BuildContext context) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    if (await Permission.manageExternalStorage.isGranted) return true;
+    if (_allFilesAccessDeclinedThisSession || !context.mounted) return false;
 
-      if (permissionsToRequest.isNotEmpty) {
-        await permissionsToRequest.request();
-      }
-    } catch (e) {
-      debugPrint('PermissionUtils.requestLaunchPermissions error: $e');
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.folder_outlined),
+        title: const Text('Save reports to your files?'),
+        content: const Text(
+          'Expenza saves Excel and PDF reports in Internal storage › Expenza, '
+          'where you can open and share them from the Files app. Android '
+          'needs "All files access" for this.\n\n'
+          "If you choose Not now, reports are saved in Expenza's own folder.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true) {
+      _allFilesAccessDeclinedThisSession = true;
+      return false;
     }
+    final status = await Permission.manageExternalStorage.request();
+    if (!status.isGranted) _allFilesAccessDeclinedThisSession = true;
+    return status.isGranted;
   }
+
   /// Request camera permission. Returns true if granted, false otherwise.
   /// On non-Android or web, returns true (no permission needed).
   static Future<bool> requestCamera(BuildContext context) async {
@@ -74,7 +95,6 @@ class PermissionUtils {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(deniedMessage),
-          backgroundColor: Colors.orange,
         ),
       );
     }
@@ -85,7 +105,7 @@ class PermissionUtils {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Permission Required'),
+        title: const Text('Permission needed'),
         content: Text(
           '$message\n\nPlease enable it in app settings to continue.',
         ),
@@ -94,12 +114,12 @@ class PermissionUtils {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () {
               Navigator.pop(ctx);
               openAppSettings();
             },
-            child: const Text('Open Settings'),
+            child: const Text('Open settings'),
           ),
         ],
       ),

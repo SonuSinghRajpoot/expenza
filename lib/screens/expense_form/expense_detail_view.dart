@@ -535,7 +535,7 @@ class _ExpenseDetailViewScreenState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Expense?'),
+        title: const Text('Delete expense?'),
         content: const Text(
           'Are you sure you want to delete this expense entry? This action cannot be undone and the record will be permanently removed from the database.',
         ),
@@ -544,9 +544,11 @@ class _ExpenseDetailViewScreenState
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],

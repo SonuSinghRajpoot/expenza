@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:path/path.dart' as p;
 
-import '../theme/app_design.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/image_utils.dart';
 import 'app_settings.dart';
@@ -12,7 +11,7 @@ import 'app_settings.dart';
 /// Turns attachments into images stored in the app: each PDF page becomes one
 /// image, and images are copied as they are.
 ///
-/// A PDF with more pages than the limit in Profile → PDF Attachments (default
+/// A PDF with more pages than the limit in Profile → PDF attachments (default
 /// 5) is not converted until the user chooses "Continue anyway", so picking a
 /// huge PDF by mistake can't freeze the app or fill the phone. Pages are
 /// converted one at a time on a background thread, with progress and Cancel.
@@ -75,7 +74,7 @@ class PdfImport {
             'password-protected. Try another file, or a photo of the bill.',
           ),
           actions: [
-            FilledButton(
+            TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('OK'),
             ),
@@ -97,14 +96,14 @@ class PdfImport {
             'PDFs over $maxPages ${maxPages == 1 ? 'page' : 'pages'} are not '
             'converted automatically so a large file chosen by mistake does '
             'not slow down the app or fill your phone.\n\n'
-            'You can change this limit in Profile → PDF Attachments.',
+            'You can change this limit in Profile → PDF attachments.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel upload'),
             ),
-            FilledButton(
+            TextButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text('Continue anyway ($pageCount pages)'),
             ),
@@ -190,10 +189,6 @@ class _PdfConvertDialogState extends State<_PdfConvertDialog> {
     return PopScope(
       canPop: false,
       child: AlertDialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
         title: Text(_error == null ? 'Adding PDF pages' : "Couldn't add the PDF"),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -221,7 +216,7 @@ class _PdfConvertDialogState extends State<_PdfConvertDialog> {
         ),
         actions: [
           if (_error != null)
-            FilledButton(
+            TextButton(
               onPressed: () => Navigator.of(context).pop(null),
               child: const Text('OK'),
             )

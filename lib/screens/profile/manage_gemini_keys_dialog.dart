@@ -135,7 +135,6 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
               ),
             ],
           ),
-          backgroundColor: result.success ? AppDesign.success : AppDesign.error,
           duration: const Duration(seconds: 4),
         ),
       );
@@ -201,7 +200,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
       context: context,
       builder: (context) => AlertDialog(
         title: Text(
-          'Change Active Key',
+          'Change active key',
           style: AppTextStyles.headline2,
         ),
         content: Text(
@@ -213,7 +212,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Proceed'),
           ),
@@ -264,78 +263,77 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
     final activeModel =
         currentModelAsync.value ?? GeminiRepository.defaultModel;
 
-    return AlertDialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: AppDesign.screenHorizontalPadding,
-        vertical: AppDesign.screenVerticalPadding,
+    // Full-screen dialog (Material 3): tabs and lists need the whole screen.
+    return Scaffold(
+      appBar: AppBar(
+        leading: const CloseButton(),
+        title: const Text('Gemini settings'),
+        bottom: TabBar(
+              controller: _tabController,
+              labelColor: AppDesign.primary,
+              unselectedLabelColor: AppDesign.textSecondary,
+              indicatorColor: AppDesign.primary,
+              indicatorSize: TabBarIndicatorSize.tab,
+              tabs: const [
+                Tab(
+                  icon: Icon(Icons.vpn_key_outlined, size: 18),
+                  text: 'API Keys',
+                ),
+                Tab(
+                  icon: Icon(Icons.psychology_outlined, size: 18),
+                  text: 'AI Model',
+                ),
+              ],
+            ),
       ),
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Gemini Settings',
-                style: AppTextStyles.headline2,
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-          const Gap(8),
-          TabBar(
-            controller: _tabController,
-            labelColor: AppDesign.primary,
-            unselectedLabelColor: AppDesign.textSecondary,
-            indicatorColor: AppDesign.primary,
-            indicatorSize: TabBarIndicatorSize.tab,
-            tabs: const [
-              Tab(
-                icon: Icon(Icons.vpn_key_outlined, size: 18),
-                text: 'API Keys',
-              ),
-              Tab(
-                icon: Icon(Icons.psychology_outlined, size: 18),
-                text: 'AI Model',
-              ),
-            ],
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 480,
-        height: 430,
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            // Tab 1: API Keys
-            _isAddingKey ? _buildAddKeyForm() : _buildKeysList(keysAsync),
-
-            // Tab 2: AI Model Selection
-            _buildModelSelectionView(activeModel),
-          ],
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: TabBarView(
+              controller: _tabController,
+              children: [
+                // Tab 1: API Keys
+                _isAddingKey ? _buildAddKeyForm() : _buildKeysList(keysAsync),
+    
+                // Tab 2: AI Model Selection
+                _buildModelSelectionView(activeModel),
+              ],
+            ),
         ),
       ),
-      actions: [
-        if (_tabController.index == 0 && _isAddingKey)
-          TextButton(
-            onPressed: _resetKeyForm,
-            child: const Text('Cancel'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        if (_tabController.index == 0 && _isAddingKey)
-          FilledButton(onPressed: _addKey, child: const Text('Save Key')),
-      ],
+      bottomNavigationBar: _tabController.index == 0 && _isAddingKey
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _resetKeyForm,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const Gap(12),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: _addKey,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: const Text('Save key'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
     );
   }
 

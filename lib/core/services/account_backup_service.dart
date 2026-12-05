@@ -470,9 +470,12 @@ class AccountBackupService {
         }
       } catch (e) {
         debugPrint('AccountBackupService: failed reading file: $e');
-        // If permission was denied, attempt permission request once and retry
+        // Automatic restores never prompt for permissions (that would open
+        // Android's settings page in the middle of app start). Retry only if
+        // access is already granted.
         if (!requestPermission && !kIsWeb && Platform.isAndroid) {
-          final granted = await ensureStoragePermission();
+          final granted = await Permission.manageExternalStorage.isGranted ||
+              await Permission.storage.isGranted;
           if (granted) {
             try {
               final content = await file.readAsString();

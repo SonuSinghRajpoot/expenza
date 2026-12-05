@@ -59,15 +59,8 @@ class ErrorHandler {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(getUserFriendlyMessage(error)),
-        backgroundColor: Colors.red,
         duration: const Duration(seconds: 4),
-        action: SnackBarAction(
-          label: 'Dismiss',
-          textColor: Colors.white,
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
-        ),
+        showCloseIcon: true,
       ),
     );
   }
@@ -83,7 +76,7 @@ class ErrorHandler {
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title ?? 'Error'),
+        title: Text(title ?? 'Something went wrong'),
         content: Text(getUserFriendlyMessage(error)),
         actions: [
           TextButton(

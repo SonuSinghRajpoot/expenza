@@ -101,7 +101,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Gap(24),
                 _buildSettingsGroup(
                   context,
-                  'OFFICIAL PROFILE',
+                  'Official profile',
                   [
                     _InfoItem(
                       svgPath: AppIcons.account,
@@ -133,7 +133,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Gap(24),
                 _buildSettingsGroup(
                   context,
-                  'CONTACT INFORMATION',
+                  'Contact information',
                   [
                     _InfoItem(
                       svgPath: AppIcons.phone,
@@ -155,7 +155,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Gap(24),
                 _buildSettingsGroup(
                   context,
-                  'BANK DETAILS',
+                  'Bank details',
                   [
                     _InfoItem(
                       svgPath: AppIcons.account,
@@ -202,7 +202,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Gap(24),
                 _buildSettingsGroup(
                   context,
-                  'UPI DETAILS',
+                  'UPI details',
                   [
                     _InfoItem(
                       svgPath: AppIcons.upi,
@@ -235,19 +235,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 _buildAppUpdateSection(context),
                 const Gap(24),
                 _buildDataStorageNotice(context),
-                const Gap(40),
-                TextButton(
-                  onPressed: () {},
-                  child: Text(
-                    'LOG OUT',
-                    style: AppTextStyles.captionOf(context).copyWith(
-                      color: AppDesign.error,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ),
-                const Gap(20),
+                const Gap(32),
                 const _AppVersionInfo(),
               ],
             ),
@@ -267,11 +255,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'APPEARANCE & THEME',
-            style: AppTextStyles.captionOf(context).copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
+            'Appearance',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
           ),
         ),
         Container(
@@ -375,14 +363,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'SECURITY & PRIVACY',
-            style: AppTextStyles.captionOf(context).copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
+            'Security & privacy',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
           ),
         ),
-        Container(
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+          borderRadius: BorderRadius.circular(AppDesign.itemBorderRadius),
+          onTap: () => _toggleAppLock(!isAppLockEnabled),
+          child: Ink(
           decoration: AppDesign.cardDecoration(
             context: context,
             borderRadius: AppDesign.itemBorderRadius,
@@ -411,13 +404,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'App Lock (Biometrics / PIN)',
+                      'App lock',
                       style: AppTextStyles.bodyMediumOf(context).copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
-                      'Require authentication when opening app',
+                      'Ask for fingerprint, face or PIN when opening Expenza',
                       style: AppTextStyles.captionOf(context),
                     ),
                   ],
@@ -425,26 +418,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               Switch(
                 value: isAppLockEnabled,
-                onChanged: (val) async {
-                  final success =
-                      await ref.read(appLockEnabledProvider.notifier).toggle(val);
-                  if (!success && val && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Authentication cancelled or not available on device.',
-                        ),
-                        backgroundColor: AppDesign.error,
-                      ),
-                    );
-                  }
-                },
+                onChanged: _toggleAppLock,
               ),
             ],
           ),
         ),
+        ),
+        ),
       ],
     );
+  }
+
+  Future<void> _toggleAppLock(bool enable) async {
+    final success = await ref.read(appLockEnabledProvider.notifier).toggle(enable);
+    if (!success && enable && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('App lock not turned on: authentication was cancelled or is not set up on this phone.'),
+        ),
+      );
+    }
   }
 
   Widget _buildPdfSettingsSection(BuildContext context) {
@@ -456,11 +449,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'PDF ATTACHMENTS',
-            style: AppTextStyles.captionOf(context).copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
+            'PDF attachments',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
           ),
         ),
         Container(
@@ -536,11 +529,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'APP UPDATES',
-            style: AppTextStyles.captionOf(context).copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
+            'App updates',
+            style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
           ),
         ),
         Material(
@@ -714,9 +707,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               Text(
                 title,
-                style: AppTextStyles.captionOf(context).copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+                style: AppTextStyles.bodyMediumOf(context).copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
               if (onEdit != null)
@@ -755,7 +748,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return _buildSettingsGroup(
       context,
-      'GEMINI CONFIGURATION',
+      'Gemini AI',
       [
         activeKeyAsync.when(
           data: (key) => _InfoItem(
@@ -794,7 +787,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
         return Column(
           children: [
-            _buildSettingsGroup(context, 'LOCAL BACKUP & PERSISTENCE', [
+            _buildSettingsGroup(context, 'Backup', [
               _InfoItem(
                 svgPath: AppIcons.check,
                 label: 'Persistent Storage',
@@ -923,9 +916,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _showManageGeminiKeysDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => const ManageGeminiKeysDialog(),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) => const ManageGeminiKeysDialog(),
+      ),
     );
   }
 

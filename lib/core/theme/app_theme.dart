@@ -36,6 +36,64 @@ class AppTheme {
     );
   }
 
+  /// Material 3 dialogs: 28 dp corners, surfaceContainerHigh, headline title,
+  /// supporting text in onSurfaceVariant, text-button actions at the bottom
+  /// right. Width follows the M3 default (280–560 dp with side insets).
+  static DialogThemeData _dialogTheme(ColorScheme scheme) {
+    return DialogThemeData(
+      backgroundColor: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: GoogleFonts.outfit(
+        fontSize: 22,
+        fontWeight: FontWeight.w500,
+        color: scheme.onSurface,
+      ),
+      contentTextStyle: GoogleFonts.outfit(
+        fontSize: 14,
+        height: 1.43,
+        color: scheme.onSurfaceVariant,
+      ),
+      iconColor: scheme.secondary,
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+    );
+  }
+
+  /// Material 3 modal bottom sheets: 28 dp top corners, drag handle.
+  static BottomSheetThemeData _bottomSheetTheme(ColorScheme scheme) {
+    return BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: scheme.surfaceContainerLow,
+      elevation: 1,
+      modalElevation: 1,
+      showDragHandle: true,
+      dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    );
+  }
+
+  /// Material 3 snackbars: floating, inverse surface, 4 dp corners, action in
+  /// inversePrimary. Messages are neutral (no red/orange/green backgrounds).
+  static SnackBarThemeData _snackBarTheme(ColorScheme scheme) {
+    return SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.inverseSurface,
+      contentTextStyle: GoogleFonts.outfit(
+        color: scheme.onInverseSurface,
+        fontSize: 14,
+      ),
+      actionTextColor: scheme.inversePrimary,
+      closeIconColor: scheme.onInverseSurface,
+      elevation: 6,
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    );
+  }
+
   static ThemeData get lightTheme {
     const colorScheme = ColorScheme(
       brightness: Brightness.light,
@@ -54,6 +112,18 @@ class AppTheme {
       surfaceContainerHighest: Color(0xFFE2E8F0),
       outline: AppDesign.borderDefault,
       outlineVariant: Color(0xFFCBD5E1),
+      onSurfaceVariant: AppDesign.textSecondary,
+      // Material 3 container roles (tonal buttons, chips, badges). Kept in
+      // the brand blue family so tonal components match primary actions.
+      primaryContainer: Color(0xFFDBEAFE),
+      onPrimaryContainer: Color(0xFF1E3A8A),
+      secondaryContainer: Color(0xFFDBEAFE),
+      onSecondaryContainer: Color(0xFF1E3A8A),
+      errorContainer: Color(0xFFFEE2E2),
+      onErrorContainer: Color(0xFF7F1D1D),
+      inverseSurface: Color(0xFF1E293B),
+      onInverseSurface: Color(0xFFF1F5F9),
+      inversePrimary: Color(0xFF93C5FD),
     );
 
     return ThemeData(
@@ -62,6 +132,9 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppDesign.surface,
       switchTheme: _switchTheme(colorScheme, offThumb: const Color(0xFF94A3B8)),
+      dialogTheme: _dialogTheme(colorScheme),
+      bottomSheetTheme: _bottomSheetTheme(colorScheme),
+      snackBarTheme: _snackBarTheme(colorScheme),
       textTheme: GoogleFonts.outfitTextTheme().apply(
         bodyColor: AppDesign.textPrimary,
         displayColor: AppDesign.textPrimary,
@@ -90,23 +163,6 @@ class AppTheme {
           side: const BorderSide(color: AppDesign.borderDefault),
         ),
       ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: AppDesign.surfaceElevated,
-        elevation: 6,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        ),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppDesign.surfaceElevated,
-        surfaceTintColor: Colors.transparent,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppDesign.cardBorderRadius),
-          ),
-        ),
-      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppDesign.primary,
         foregroundColor: Colors.white,
@@ -119,18 +175,6 @@ class AppTheme {
         color: AppDesign.borderDefault,
         thickness: 1,
         space: 1,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1E293B),
-        contentTextStyle: GoogleFonts.outfit(
-          color: Colors.white,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
@@ -163,6 +207,16 @@ class AppTheme {
       surfaceContainerHighest: Color(0xFF333333),
       outline: AppDesign.darkBorderDefault,
       outlineVariant: Color(0xFF383838),
+      onSurfaceVariant: AppDesign.darkTextSecondary,
+      primaryContainer: Color(0xFF1E3A8A),
+      onPrimaryContainer: Color(0xFFDBEAFE),
+      secondaryContainer: Color(0xFF1E3A8A),
+      onSecondaryContainer: Color(0xFFDBEAFE),
+      errorContainer: Color(0xFF7F1D1D),
+      onErrorContainer: Color(0xFFFEE2E2),
+      inverseSurface: Color(0xFFE5E7EB),
+      onInverseSurface: Color(0xFF1E1E1E),
+      inversePrimary: AppDesign.primary,
     );
 
     return ThemeData(
@@ -171,6 +225,9 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppDesign.darkSurface,
       switchTheme: _switchTheme(colorScheme, offThumb: const Color(0xFF8A8A8A)),
+      dialogTheme: _dialogTheme(colorScheme),
+      bottomSheetTheme: _bottomSheetTheme(colorScheme),
+      snackBarTheme: _snackBarTheme(colorScheme),
       textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme).apply(
         bodyColor: AppDesign.darkTextPrimary,
         displayColor: AppDesign.darkTextPrimary,
@@ -199,23 +256,6 @@ class AppTheme {
           side: const BorderSide(color: AppDesign.darkBorderDefault),
         ),
       ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: AppDesign.darkSurfaceElevated,
-        elevation: 6,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        ),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppDesign.darkSurfaceElevated,
-        surfaceTintColor: Colors.transparent,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppDesign.cardBorderRadius),
-          ),
-        ),
-      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppDesign.primaryDark,
         foregroundColor: Colors.white,
@@ -228,19 +268,6 @@ class AppTheme {
         color: AppDesign.darkBorderDefault,
         thickness: 1,
         space: 1,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppDesign.darkSurfaceElevated,
-        contentTextStyle: GoogleFonts.outfit(
-          color: AppDesign.darkTextPrimary,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
-          side: const BorderSide(color: AppDesign.darkBorderDefault),
-        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(

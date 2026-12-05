@@ -21,9 +21,6 @@ Future<DateTimeRange?> showDateRangeSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (_) => FractionallySizedBox(
       heightFactor: 0.85,
       child: DateRangeSheet(

@@ -1,6 +1,4 @@
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -26,13 +24,13 @@ import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/premium_icon.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/services/error_handler.dart';
 import '../../core/utils/permission_utils.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/trip_list_items.dart';
 import '../../core/services/pdf_import.dart';
+import '../../widgets/progress_dialog.dart';
 
 class TripDetailsScreen extends ConsumerStatefulWidget {
   final Trip trip;
@@ -379,7 +377,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Trip?'),
+        title: const Text('Delete trip?'),
         content: Text(
           'Are you sure you want to delete "${_trip.name}"? This cannot be undone.',
         ),
@@ -388,9 +386,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -642,21 +642,19 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final currentDisplayStatus = getDisplayStatus(_trip.status);
     final dateFormat = DateFormat('MMM dd, yyyy • HH:mm:ss');
 
-    final selectedStatus = await showDialog<String>(
+    final selectedStatus = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        ),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 400),
-          padding: const EdgeInsets.all(24),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Update Trip State',
+                'Update trip status',
                 style: AppTextStyles.headline2Of(context),
               ),
               const Gap(24),
@@ -786,8 +784,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final advances = ref.read(advancesProvider(_trip.id!)).value ?? [];
 
     try {
-      if ((type == 'EXCEL' || type == 'PDF') && !kIsWeb && Platform.isAndroid) {
-        await Permission.manageExternalStorage.request();
+      if (type == 'EXCEL' || type == 'PDF') {
+        // Explains, then asks for file access (in context, once per session).
+        await PermissionUtils.ensureAllFilesAccess(context);
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -858,7 +857,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Reopen Trip?'),
+        title: const Text('Reopen trip?'),
         content: const Text(
           'This will allow you to add or edit expenses for this trip again. Submitting it again will update the submission date.',
         ),
@@ -867,7 +866,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Reopen'),
           ),
@@ -1024,26 +1023,22 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
 
     dateController.text = dateFormat.format(selectedDate);
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        // Keep the form and its buttons above the keyboard.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: Padding(
-          padding: EdgeInsets.all(AppDesign.screenHorizontalPadding * 2),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Add Advance',
+                'Add advance',
                 style: AppTextStyles.headline2Of(context),
-                textAlign: TextAlign.center,
               ),
               const Gap(24),
               Flexible(
@@ -1151,7 +1146,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Please enter an amount'),
-                      backgroundColor: Colors.orange,
                     ),
                   );
                   return;
@@ -1162,7 +1156,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Please enter a valid amount'),
-                      backgroundColor: Colors.orange,
                     ),
                   );
                   return;
@@ -1218,26 +1211,22 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
 
     dateController.text = dateFormat.format(selectedDate);
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: AppDesign.screenHorizontalPadding,
-          vertical: AppDesign.screenVerticalPadding,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.cardBorderRadius),
-        ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        // Keep the form and its buttons above the keyboard.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: Padding(
-          padding: EdgeInsets.all(AppDesign.screenHorizontalPadding * 2),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'View/Edit Advance',
+                'Advance details',
                 style: AppTextStyles.headline2Of(context),
-                textAlign: TextAlign.center,
               ),
               const Gap(24),
               Flexible(
@@ -1341,7 +1330,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                         final confirmed = await showDialog<bool>(
                           context: ctx,
                           builder: (context) => AlertDialog(
-                            title: const Text('Delete Advance?'),
+                            title: const Text('Delete advance?'),
                             content: const Text(
                               'Are you sure you want to delete this advance entry?',
                             ),
@@ -1350,9 +1339,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                                 onPressed: () => Navigator.pop(context, false),
                                 child: const Text('Cancel'),
                               ),
-                              FilledButton(
+                              TextButton(
                                 onPressed: () => Navigator.pop(context, true),
-                                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                                style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
                                 child: const Text('Delete'),
                               ),
                             ],
@@ -1396,7 +1387,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('Please enter an amount'),
-                                  backgroundColor: Colors.orange,
                                 ),
                               );
                               return;
@@ -1407,7 +1397,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('Please enter a valid amount'),
-                                  backgroundColor: Colors.orange,
                                 ),
                               );
                               return;
@@ -1485,7 +1474,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             content: Text(
               'Please configure an active Gemini API key in Profile settings first.',
             ),
-            backgroundColor: Colors.orange,
           ),
         );
       }
@@ -1497,25 +1485,12 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final List<String>? selectedPaths =
         await showModalBottomSheet<List<String>>(
           context: context,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
           builder: (ctx) => SafeArea(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Gap(12),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppDesign.borderOf(context),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const Gap(12),
                 Text(
-                  'AI Scan Source',
+                  'AI-Scan source',
                   style: AppTextStyles.headline2Of(context).copyWith(
                     fontSize: 18,
                   ),
@@ -1581,30 +1556,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     if (selectedPaths == null || selectedPaths.isEmpty) return;
 
     if (!context.mounted) return;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => Center(
-        child: Card(
-          child: Padding(
-            padding: EdgeInsets.all(AppDesign.screenHorizontalPadding * 2),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const Gap(16),
-                Text(
-                  'AI Analyzing Bill...',
-                  style: AppTextStyles.bodyLargeOf(context).copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    showProgressDialog(context, 'Reading the bill with AI…');
 
     final modelAsync = ref.read(geminiModelProvider);
     final selectedModel = modelAsync.value;
