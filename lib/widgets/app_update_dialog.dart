@@ -197,7 +197,15 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
   Future<void> _openReleasePage() async {
     final uri = Uri.parse(widget.release.pageUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't open a browser.")),
+      );
+    }
   }
 
   @override

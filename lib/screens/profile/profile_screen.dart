@@ -152,10 +152,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// Opens this version's release notes on GitHub (all releases if the
+  /// version is unknown). Says so if no browser could open it, instead of
+  /// doing nothing.
   Future<void> _openReleases() async {
-    final uri = Uri.parse(_githubReleasesUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final version = _packageInfo?.version;
+    final uri = Uri.parse(
+      version == null || version.isEmpty ? _githubReleasesUrl : '$_githubReleasesUrl/tag/v$version',
+    );
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Couldn't open a browser. Release notes: github.com/SonuSinghRajpoot/expenza/releases"),
+        ),
+      );
     }
   }
 
