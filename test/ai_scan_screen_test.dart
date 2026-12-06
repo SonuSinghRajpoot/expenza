@@ -49,7 +49,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400)); // animations
     expect(find.text('2 pages ready'), findsOneWidget);
     expect(find.text('2 pages'), findsOneWidget);
-    expect(find.text('Not needed: Gemini reads the pages directly'), findsOneWidget);
+    expect(find.text('Reading the text on your phone'), findsNothing);
     expect(find.text('Looking for the total amount…'), findsOneWidget);
     expect(find.text('Fill in manually instead'), findsOneWidget);
 
@@ -85,7 +85,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump(const Duration(milliseconds: 600)); // done; hand-over is 900 ms later
     expect(find.text('1 picture ready'), findsOneWidget);
-    expect(find.text('Text found, sending just the text'), findsOneWidget);
+    expect(find.text('Read with Gemini'), findsOneWidget);
     expect(find.textContaining('₹1,250'), findsOneWidget);
     // Close before the hand-over to the form; the pending hand-over is dropped.
     await tester.tap(find.byTooltip('Close'));

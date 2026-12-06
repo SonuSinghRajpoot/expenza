@@ -19,7 +19,7 @@ import '../../services/gemini_service.dart';
 import '../dashboard/trip_card.dart' show formatInr, tripStatusColor;
 import 'expense_form.dart';
 
-enum _StepState { pending, active, done, skipped, failed }
+enum _StepState { pending, active, done, failed }
 
 class _Step {
   final String title;
@@ -81,10 +81,9 @@ class AiScanScreen extends ConsumerStatefulWidget {
 
 class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   final _prepare = _Step('Preparing your bill');
-  final _phoneText = _Step('Reading the text on your phone');
   final _gemini = _Step('Gemini is reading the bill');
   final _fill = _Step('Filling in the expense');
-  List<_Step> get _steps => [_prepare, _phoneText, _gemini, _fill];
+  List<_Step> get _steps => [_prepare, _gemini, _fill];
 
   /// Prepared page images (copies in the bills folder).
   List<String>? _images;
@@ -177,34 +176,11 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       // 2–3. Key, model and trip cities load quickly; then Gemini reads.
       var model = 'Gemini';
       var tripCities = const <String>[];
+      // Gemini's own stages (an on-phone text check for single photos,
+      // then text or images to Gemini) all show as one step.
       void onStage(AiScanStage stage) {
         if (!mounted || run != _run) return;
-        switch (stage) {
-          case AiScanStage.readingTextOnPhone:
-            _set(() {
-              _phoneText.state = _StepState.active;
-              _phoneText.detail = 'Quick check without uploading the picture';
-            });
-          case AiScanStage.askingGeminiWithText:
-            _set(() {
-              _phoneText.state = _StepState.done;
-              _phoneText.detail = 'Text found, sending just the text';
-              _startGemini();
-            });
-          case AiScanStage.askingGeminiWithImages:
-            _set(() {
-              if (_phoneText.state == _StepState.active || _phoneText.state == _StepState.done) {
-                _phoneText.state = _StepState.done;
-                _phoneText.detail = 'Sending the picture for a closer look';
-              } else {
-                _phoneText.state = _StepState.skipped;
-                _phoneText.detail = images.length > 1
-                    ? 'Not needed: Gemini reads the pages directly'
-                    : 'Not needed: Gemini reads the picture directly';
-              }
-              _startGemini();
-            });
-        }
+        _set(() => _startGemini(firstHint: stage == AiScanStage.readingTextOnPhone ? 'Reading the text…' : null));
       }
 
       final Future<Map<String, dynamic>?> analysis;
@@ -267,11 +243,11 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
     }
   }
 
-  void _startGemini() {
+  void _startGemini({String? firstHint}) {
     if (_gemini.state == _StepState.active) return;
     _gemini.state = _StepState.active;
-    _gemini.detail = _hints.first;
-    _hint = 0;
+    _gemini.detail = firstHint ?? _hints.first;
+    _hint = firstHint == null ? 0 : -1;
     _hintTimer?.cancel();
     _hintTimer = Timer.periodic(const Duration(milliseconds: 1800), (_) {
       _set(() {
@@ -675,11 +651,6 @@ class _StepRow extends StatelessWidget {
         decoration: BoxDecoration(color: green, shape: BoxShape.circle),
         child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
       ),
-      _StepState.skipped => Container(
-        key: const ValueKey('skipped'),
-        decoration: BoxDecoration(color: border, shape: BoxShape.circle),
-        child: Icon(Icons.remove_rounded, size: 18, color: tertiary),
-      ),
       _StepState.failed => Container(
         key: const ValueKey('failed'),
         decoration: BoxDecoration(color: error, shape: BoxShape.circle),
@@ -688,7 +659,7 @@ class _StepRow extends StatelessWidget {
     };
 
     final titleColor = switch (step.state) {
-      _StepState.pending || _StepState.skipped => tertiary,
+      _StepState.pending => tertiary,
       _StepState.failed => error,
       _ => null,
     };
@@ -700,7 +671,6 @@ class _StepRow extends StatelessWidget {
             _StepState.pending => 'waiting',
             _StepState.active => 'in progress',
             _StepState.done => 'done',
-            _StepState.skipped => 'skipped',
             _StepState.failed => 'failed',
           }}${step.detail == null ? '' : '. ${step.detail}'}',
       excludeSemantics: true,
