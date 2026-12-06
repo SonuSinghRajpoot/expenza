@@ -9,6 +9,7 @@ import '../../services/gemini_service.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/services/error_handler.dart';
+import '../../widgets/compact_switch.dart';
 
 class ManageGeminiKeysDialog extends ConsumerStatefulWidget {
   final int initialTabIndex;
@@ -544,12 +545,9 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
                                 ? null
                                 : () => _testSavedKey(key),
                           ),
-                          Transform.scale(
-                            scale: 0.8,
-                            child: Switch(
-                              value: key.isActive,
-                              onChanged: (_) => _toggleActiveKey(key),
-                            ),
+                          CompactSwitch(
+                            value: key.isActive,
+                            onChanged: (_) => _toggleActiveKey(key),
                           ),
                           IconButton(
                             icon: const Icon(

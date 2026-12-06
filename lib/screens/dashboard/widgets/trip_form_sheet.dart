@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../models/trip.dart';
 import '../../../providers/trip_provider.dart';
 import '../../../widgets/date_range_sheet.dart';
+import '../../../widgets/compact_switch.dart';
 
 /// Opens the New Trip / Edit Trip bottom sheet. Returns the saved trip, or
 /// null if cancelled.
@@ -222,7 +223,7 @@ class _TripFormSheetState extends ConsumerState<TripFormSheet> {
                   child: Text(datesText, style: AppTextStyles.bodyLargeOf(context)),
                 ),
               ),
-              SwitchListTile(
+              CompactSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   'End date not decided yet',

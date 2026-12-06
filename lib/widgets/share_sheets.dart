@@ -11,6 +11,7 @@ import '../models/expense.dart';
 import '../models/trip.dart';
 import '../providers/connectivity_provider.dart';
 import '../providers/gemini_provider.dart';
+import 'compact_switch.dart';
 
 /// What to do with files shared into the app.
 enum ShareAction { aiScan, addToExisting, manual }
@@ -463,7 +464,7 @@ class _ExistingExpensePickerState extends State<ExistingExpensePicker> {
               ],
             ),
           ],
-          SwitchListTile(
+          CompactSwitchListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
             title: const Text('Show expenses without a bill first'),

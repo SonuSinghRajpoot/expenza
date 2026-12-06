@@ -7,6 +7,7 @@ import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/user_profile.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/compact_switch.dart';
 
 enum EditProfileSection { official, contact, bank, upi }
 
@@ -327,7 +328,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               onChanged: (v) {
                 if (_isWhatsappSame) _c['whatsapp']!.text = v;
               }),
-          SwitchListTile(
+          CompactSwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('WhatsApp uses the same number'),
             value: _isWhatsappSame,

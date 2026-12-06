@@ -22,6 +22,7 @@ import '../../core/services/pdf_import.dart';
 import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
 import '../../widgets/date_range_sheet.dart';
+import '../../widgets/compact_switch.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -932,7 +933,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             onTap: _pickSingleDate,
           ),
         if (!isStay)
-          SwitchListTile(
+          CompactSwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
               'Spans multiple days',

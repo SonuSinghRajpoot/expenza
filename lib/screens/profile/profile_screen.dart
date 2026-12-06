@@ -20,6 +20,7 @@ import 'backup_screen.dart';
 import 'manage_gemini_keys_dialog.dart';
 import 'profile_details_screen.dart';
 import 'settings_widgets.dart';
+import '../../widgets/compact_switch.dart';
 
 /// Settings tab: a compact profile card, then Material 3 settings groups
 /// (General, AI scanning, Reports, Data, About).
@@ -222,7 +223,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       title: 'App lock',
                       subtitle: 'Fingerprint, face or PIN to open Expenza',
                       onTap: () => _toggleAppLock(!appLock),
-                      trailing: Switch(value: appLock, onChanged: _toggleAppLock),
+                      trailing: CompactSwitch(value: appLock, onChanged: _toggleAppLock),
                     ),
                   ],
                 ),
