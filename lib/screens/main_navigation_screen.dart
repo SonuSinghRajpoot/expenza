@@ -74,7 +74,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           onDestinationSelected: _onItemTapped,
           backgroundColor: AppDesign.surfaceElevatedOf(context),
           surfaceTintColor: Colors.transparent,
-          height: 72,
+          height: 64, // slimmer than the 80 dp default
           labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => AppTextStyles.bodySmallOf(context).copyWith(
               fontSize: 12,
