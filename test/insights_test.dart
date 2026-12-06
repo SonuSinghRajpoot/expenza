@@ -34,20 +34,27 @@ final _trips = [
   ),
 ];
 
-Expense _e(int id, int trip, String head, String? sub, double amount, DateTime day,
-        {DateTime? end, bool bill = true}) =>
-    Expense(
-      id: id,
-      tripId: trip,
-      head: head,
-      subHead: sub,
-      startDate: day,
-      endDate: end ?? day,
-      city: 'Delhi',
-      amount: amount,
-      billPaths: bill ? const ['a.jpg'] : const [],
-      createdAt: day,
-    );
+Expense _e(
+  int id,
+  int trip,
+  String head,
+  String? sub,
+  double amount,
+  DateTime day, {
+  DateTime? end,
+  bool bill = true,
+}) => Expense(
+  id: id,
+  tripId: trip,
+  head: head,
+  subHead: sub,
+  startDate: day,
+  endDate: end ?? day,
+  city: 'Delhi',
+  amount: amount,
+  billPaths: bill ? const ['a.jpg'] : const [],
+  createdAt: day,
+);
 
 final _expenses = {
   1: [
@@ -56,10 +63,7 @@ final _expenses = {
     _e(3, 1, 'Food', 'Lunch', 600, DateTime(2026, 12, 2), bill: false),
     _e(4, 1, 'Accommodation', 'Hotel', 5000, DateTime(2026, 12, 1), end: DateTime(2026, 12, 3)),
   ],
-  2: [
-    _e(5, 2, 'Travel', 'Cab', 1000, DateTime(2026, 5, 3)),
-    _e(6, 2, 'Food', null, 300, DateTime(2026, 5, 4)),
-  ],
+  2: [_e(5, 2, 'Travel', 'Cab', 1000, DateTime(2026, 5, 3)), _e(6, 2, 'Food', null, 300, DateTime(2026, 5, 4))],
 };
 
 class _Trips extends TripListNotifier {
@@ -74,27 +78,29 @@ class _Expenses extends ExpensesNotifier {
 }
 
 List<TripExpense> get _all => [
-      for (final t in _trips)
-        for (final e in _expenses[t.id]!) (trip: t, expense: e),
-    ];
+  for (final t in _trips)
+    for (final e in _expenses[t.id]!) (trip: t, expense: e),
+];
 
 Future<void> _pump(WidgetTester tester, {double textScale = 1.0}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ProviderScope(
-    overrides: [
-      tripListProvider.overrideWith(_Trips.new),
-      for (final t in _trips) expensesProvider(t.id!).overrideWith(() => _Expenses(t.id!)),
-    ],
-    child: MaterialApp(
-      theme: ThemeData(useMaterial3: true),
-      home: MediaQuery(
-        data: MediaQueryData(size: const Size(360, 780), textScaler: TextScaler.linear(textScale)),
-        child: InsightsScreen(now: _now),
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        tripListProvider.overrideWith(_Trips.new),
+        for (final t in _trips) expensesProvider(t.id!).overrideWith(() => _Expenses(t.id!)),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(useMaterial3: true),
+        home: MediaQuery(
+          data: MediaQueryData(size: const Size(360, 780), textScaler: TextScaler.linear(textScale)),
+          child: InsightsScreen(now: _now),
+        ),
       ),
     ),
-  ));
+  );
   await tester.pumpAndSettle();
 }
 
@@ -149,6 +155,11 @@ void main() {
     expect(find.text('All time'), findsOneWidget);
     expect(find.text('₹13,300'), findsWidgets); // summary + donut centre
     expect(find.text('₹600 in 1 expense without bill'), findsOneWidget);
+    for (final label in ['Expenses', 'Trips', 'Per day', 'Days']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('5'), findsOneWidget); // distinct days
+    expect(find.text('₹2,660'), findsOneWidget); // 13300 / 5
     expect(find.text('Travel'), findsOneWidget);
     expect(find.text('56%'), findsOneWidget); // 7400 / 13300
 

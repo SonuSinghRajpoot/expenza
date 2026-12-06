@@ -191,11 +191,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 child: _Stat(label: 'Trips', value: '${s.tripCount}'),
               ),
               Expanded(
-                child: _Stat(
-                  label: 'Per day',
-                  value: formatInr(s.perDay),
-                  detail: s.dayCount == 1 ? 'over 1 day' : 'over ${s.dayCount} days',
-                ),
+                child: _Stat(label: 'Per day', value: formatInr(s.perDay)),
+              ),
+              Expanded(
+                child: _Stat(label: 'Days', value: '${s.dayCount}'),
               ),
             ],
           ),
@@ -353,9 +352,8 @@ class _ScopeChip extends StatelessWidget {
 class _Stat extends StatelessWidget {
   final String label;
   final String value;
-  final String? detail;
 
-  const _Stat({required this.label, required this.value, this.detail});
+  const _Stat({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +370,6 @@ class _Stat extends StatelessWidget {
             style: AppTextStyles.bodyLargeOf(context).copyWith(fontSize: 18, fontWeight: FontWeight.w600),
           ),
         ),
-        if (detail != null) Text(detail!, style: AppTextStyles.captionOf(context)),
       ],
     );
   }
