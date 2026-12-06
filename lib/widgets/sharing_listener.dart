@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/expense.dart';
 import '../models/trip.dart';
 import '../providers/trip_provider.dart';
+import '../screens/expense_form/ai_scan_screen.dart';
 import '../screens/expense_form/expense_form.dart';
 import '../core/services/biometric_service.dart';
 import '../core/services/pdf_import.dart';
@@ -128,6 +129,14 @@ class _SharingListenerState extends ConsumerState<SharingListener>
 
       if (action == ShareAction.addToExisting) {
         await _addToExistingExpense(trip, files);
+      } else if (action == ShareAction.aiScan) {
+        // The scan screen opens at once and prepares the files itself,
+        // showing each step, so there is no pause after the panel closes.
+        Navigator.of(context).push(AiScanScreen.route(
+          tripId: trip.id!,
+          paths: files.map((f) => f.path).toList(),
+          displayNames: {for (final f in files) f.path: f.name},
+        ));
       } else {
         final images = await _toImages(files);
         if (images == null || !mounted) return;
@@ -135,10 +144,7 @@ class _SharingListenerState extends ConsumerState<SharingListener>
           MaterialPageRoute(
             builder: (context) => ExpenseFormScreen(
               tripId: trip!.id!,
-              initialData: {
-                'billPaths': images,
-                if (action == ShareAction.aiScan) 'autoAnalyze': true,
-              },
+              initialData: {'billPaths': images},
             ),
           ),
         );

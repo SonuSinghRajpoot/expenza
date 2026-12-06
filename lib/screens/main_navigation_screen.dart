@@ -5,8 +5,6 @@ import 'dashboard/expenses_list_screen.dart';
 import 'profile/profile_screen.dart';
 import '../core/theme/app_design.dart';
 import '../core/theme/app_text_styles.dart';
-import '../core/theme/app_icons.dart';
-import '../core/theme/premium_icon.dart';
 import '../widgets/app_update_dialog.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -53,11 +51,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    final unselectedColor = AppDesign.textTertiaryOf(context);
-    final bgColor = AppDesign.surfaceElevatedOf(context);
-
     return Scaffold(
       body: PageView(
         controller: _pageController,
@@ -71,52 +64,32 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: Container(
+      // Material 3 navigation bar: pill indicator behind the selected icon.
+      bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: AppDesign.borderOf(context),
-              width: 1,
-            ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
-            ),
-          ],
+          border: Border(top: BorderSide(color: AppDesign.borderOf(context))),
         ),
-        child: BottomNavigationBar(
-          currentIndex: _selectedIndex,
-          onTap: _onItemTapped,
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: bgColor,
-          selectedItemColor: primaryColor,
-          unselectedItemColor: unselectedColor,
-          selectedLabelStyle: AppTextStyles.bodySmallOf(context).copyWith(
-            fontWeight: FontWeight.w600,
-            color: primaryColor,
-          ),
-          unselectedLabelStyle: AppTextStyles.bodySmallOf(context).copyWith(
-            fontWeight: FontWeight.w500,
-            color: unselectedColor,
-          ),
-          items: [
-            BottomNavigationBarItem(
-              icon: PremiumIcon(
-                svgPath: AppIcons.expenses,
-                color: unselectedColor,
-              ),
-              activeIcon: PremiumIcon(
-                svgPath: AppIcons.expenses,
-                color: primaryColor,
-              ),
-              label: 'Expenses',
+        child: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: _onItemTapped,
+          backgroundColor: AppDesign.surfaceElevatedOf(context),
+          surfaceTintColor: Colors.transparent,
+          height: 72,
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => AppTextStyles.bodySmallOf(context).copyWith(
+              fontSize: 12,
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined, color: unselectedColor),
-              activeIcon: Icon(Icons.settings, color: primaryColor),
+          ),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.luggage_outlined),
+              selectedIcon: Icon(Icons.luggage),
+              label: 'Trips',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
               label: 'Settings',
             ),
           ],

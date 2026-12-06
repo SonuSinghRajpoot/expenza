@@ -83,7 +83,7 @@ void main() {
     _trips = [_trip(1, 'Delhi visit', 'Active'), _trip(2, 'Mumbai audit', 'In-process')];
     await _pump(tester);
 
-    expect(find.text('My trips'), findsWidgets);
+    expect(find.text('Trips'), findsWidgets);
     expect(find.text('Spent on active trips'), findsOneWidget);
     expect(find.text('₹1,250'), findsWidgets); // active: 1000 + 250
     expect(find.text('Awaiting reimbursement'), findsOneWidget);

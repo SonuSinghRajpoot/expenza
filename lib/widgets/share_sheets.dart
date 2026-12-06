@@ -98,7 +98,7 @@ Future<String?> aiScanDisabledReason(WidgetRef ref) async {
   try {
     final keys = await ref.read(geminiKeysProvider.future);
     if (keys.firstWhereOrNull((k) => k.isActive) == null) {
-      return 'Add a Gemini API key in Profile to use AI-Scan';
+      return 'Add a Gemini API key in Settings to use AI-Scan';
     }
   } catch (_) {
     return 'Gemini key could not be loaded';

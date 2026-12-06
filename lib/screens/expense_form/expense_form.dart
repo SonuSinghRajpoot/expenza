@@ -12,8 +12,6 @@ import '../../providers/trip_provider.dart';
 import '../../core/constants/expense_constants.dart';
 import 'package:collection/collection.dart';
 import '../../services/gemini_service.dart';
-import '../../data/repositories/gemini_repository.dart';
-import '../../providers/gemini_provider.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/services/error_handler.dart';
@@ -24,7 +22,6 @@ import '../../core/services/pdf_import.dart';
 import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
 import '../../widgets/date_range_sheet.dart';
-import '../../widgets/progress_dialog.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -96,9 +93,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   /// The amount field gets the keyboard straight away for a new manual
   /// expense; AI-scanned and edited expenses already have one.
   bool get _autofocusAmount =>
-      widget.expense == null &&
-      widget.initialData?['autoAnalyze'] != true &&
-      widget.initialData?['aiResult'] == null;
+      widget.expense == null && widget.initialData?['aiResult'] == null;
 
   /// Amount: digits with at most one decimal point and two decimals, so
   /// values like "1.2.3" can't be typed (they used to crash Save).
@@ -208,11 +203,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       // Baseline for "Discard changes?" (AI results count as changes).
       _initialSnapshot = _formSnapshot();
       _updateDirty();
-
-      // Check for auto-analyze from sharing
-      if (widget.initialData?['autoAnalyze'] == true && _billPaths.isNotEmpty) {
-        _analyzeSharedFiles();
-      }
     });
   }
 
@@ -380,89 +370,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     _lastAutoRemark = remark;
     if (_notesController.text != remark) {
       _notesController.text = remark;
-    }
-  }
-
-  Future<void> _analyzeSharedFiles() async {
-    // Show loading
-    showProgressDialog(context, 'Reading the bill with AI…');
-
-    try {
-      final geminiRepo = GeminiRepository();
-      final keys = await geminiRepo.getKeys();
-      final activeKey = keys.firstWhereOrNull((k) => k.isActive);
-
-      if (activeKey == null) {
-        if (mounted) {
-          Navigator.pop(context); // Pop loader
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No active Gemini API Key found.')),
-          );
-        }
-        return;
-      }
-
-      // Shared PDFs are converted to page images here, behind the loader,
-      // so the same images are used as evidence and for analysis.
-      final imagePaths = await ImageUtils.convertPdfPathsToImages(_billPaths);
-      if (imagePaths.isEmpty) {
-        if (mounted) {
-          Navigator.pop(context); // Pop loader
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No valid images to analyze.'),
-            ),
-          );
-        }
-        return;
-      }
-      if (mounted) setState(() => _billPaths = imagePaths);
-
-      // Get trip to access cities (waits if the trip list is still loading)
-      final trip = await _loadTrip();
-      final tripCities = trip?.cities ?? [];
-
-      final selectedModel = await ref
-          .read(geminiModelProvider.future)
-          .catchError((_) => GeminiRepository.defaultModel);
-
-      final geminiService = GeminiService();
-      // All pages are sent (the service caps at 6) so multi-page tickets and
-      // folios are read the same way every time.
-      final result = await geminiService.analyzeBill(
-        apiKey: activeKey.apiKey,
-        imagePaths: imagePaths,
-        availableHeads: ExpenseConstants.heads,
-        availableSubHeads: ExpenseConstants.subHeads,
-        tripLocations: tripCities,
-        modelName: selectedModel,
-      );
-
-      if (mounted) {
-        Navigator.pop(context); // Pop loader
-
-        if (result != null) {
-          final normalized = GeminiService.normalizeResult(
-            result,
-            tripCities: tripCities,
-          );
-          setState(() => _applyAiResult(normalized, trip: trip));
-          _refreshRemark();
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Bill analyzed successfully!')),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not analyze the document.')),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context); // Pop loader
-        ErrorHandler.showError(context, e);
-      }
     }
   }
 

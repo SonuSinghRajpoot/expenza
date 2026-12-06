@@ -91,7 +91,7 @@ class TripCard extends ConsumerWidget {
     final warn = tripStatusColor(context, 'In-process');
 
     return Padding(
-      padding: margin ?? const EdgeInsets.only(bottom: 12),
+      padding: margin ?? const EdgeInsets.only(bottom: 16),
       child: Material(
         color: AppDesign.surfaceElevatedOf(context),
         shape: RoundedRectangleBorder(
@@ -105,7 +105,7 @@ class TripCard extends ConsumerWidget {
             MaterialPageRoute(builder: (_) => TripDetailsScreen(trip: trip)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -117,7 +117,8 @@ class TripCard extends ConsumerWidget {
                         trip.name,
                         style: AppTextStyles.bodyLargeOf(context).copyWith(
                           fontWeight: FontWeight.w600,
-                          fontSize: 16,
+                          fontSize: 18,
+                          height: 1.3,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -128,20 +129,23 @@ class TripCard extends ConsumerWidget {
                       total == null ? '—' : formatInr(total),
                       style: AppTextStyles.bodyLargeOf(context).copyWith(
                         fontWeight: FontWeight.w700,
-                        fontSize: 16,
+                        fontSize: 18,
+                        height: 1.3,
                         color: (total ?? 0) == 0 ? secondary : null,
                       ),
                     ),
                   ],
                 ),
-                const Gap(6),
+                const Gap(10),
                 _infoLine(context, Icons.calendar_today_outlined,
                     formatTripDates(trip.startDate, trip.endDate)),
                 if (trip.cities.isNotEmpty) ...[
-                  const Gap(2),
+                  const Gap(6),
                   _infoLine(context, Icons.place_outlined, trip.cities.join(', ')),
                 ],
-                const Gap(10),
+                const Gap(14),
+                Divider(height: 1, thickness: 1, color: AppDesign.borderOf(context)),
+                const Gap(12),
                 Row(
                   children: [
                     Text(
@@ -182,12 +186,12 @@ class TripCard extends ConsumerWidget {
     final color = AppDesign.textSecondaryOf(context);
     return Row(
       children: [
-        Icon(icon, size: 14, color: color),
-        const Gap(6),
+        Icon(icon, size: 16, color: color),
+        const Gap(8),
         Expanded(
           child: Text(
             text,
-            style: AppTextStyles.bodyMediumOf(context).copyWith(fontSize: 13, color: color),
+            style: AppTextStyles.bodyMediumOf(context).copyWith(fontSize: 14, color: color),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

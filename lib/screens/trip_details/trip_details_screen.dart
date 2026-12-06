@@ -13,13 +13,12 @@ import '../../core/services/export_service.dart';
 import '../../core/services/export_notification_service.dart';
 
 import '../dashboard/widgets/trip_form_sheet.dart';
+import '../expense_form/ai_scan_screen.dart';
 import '../expense_form/expense_form.dart';
 import '../../widgets/share_sheets.dart';
 import '../expense_form/expense_detail_view.dart';
-import '../../services/gemini_service.dart';
 import '../../providers/gemini_provider.dart';
 import '../../core/utils/image_utils.dart';
-import '../../core/constants/expense_constants.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 
@@ -31,7 +30,6 @@ import '../dashboard/trip_card.dart';
 import '../profile/profile_details_screen.dart';
 import '../profile/settings_widgets.dart';
 import '../../core/services/pdf_import.dart';
-import '../../widgets/progress_dialog.dart';
 
 class TripDetailsScreen extends ConsumerStatefulWidget {
   final Trip trip;
@@ -1478,7 +1476,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Please configure an active Gemini API key in Profile settings first.',
+              'Add a Gemini API key in Settings › AI scanning first.',
             ),
           ),
         );
@@ -1560,46 +1558,10 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         );
 
     if (selectedPaths == null || selectedPaths.isEmpty) return;
-
-    if (!context.mounted) return;
-    showProgressDialog(context, 'Reading the bill with AI…');
-
-    final modelAsync = ref.read(geminiModelProvider);
-    final selectedModel = modelAsync.value;
-
-    final geminiService = GeminiService();
-    // All pages are sent (the service caps at 6) so multi-page tickets and
-    // folios are read the same way every time.
-    final result = await geminiService.analyzeBill(
-      apiKey: apiKey,
-      imagePaths: selectedPaths,
-      availableHeads: ExpenseConstants.heads,
-      availableSubHeads: ExpenseConstants.subHeads,
-      tripLocations: _trip.cities,
-      modelName: selectedModel,
-    );
-
-    if (!context.mounted) return;
-    Navigator.pop(context); // Close loading dialog
-
-    // The form applies the cleaned-up result and builds the remark itself,
-    // exactly as it does for files shared into the app.
-    final initialData = <String, dynamic>{
-      'billPaths': selectedPaths,
-      if (result != null)
-        'aiResult': GeminiService.normalizeResult(
-          result,
-          tripCities: _trip.cities,
-        ),
-    };
-
     if (!context.mounted) return;
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) =>
-            ExpenseFormScreen(tripId: _trip.id!, initialData: initialData),
-      ),
+      AiScanScreen.route(tripId: _trip.id!, paths: selectedPaths),
     );
   }
 

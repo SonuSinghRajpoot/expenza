@@ -339,15 +339,7 @@ class GeminiService {
         imageCount: toSend.length,
       ))];
       for (final path in toSend) {
-        var bytes = await XFile(path).readAsBytes();
-        final decoded = img.decodeImage(bytes);
-        if (decoded != null &&
-            (decoded.width > 1280 || decoded.height > 1280)) {
-          final resized = decoded.width >= decoded.height
-              ? img.copyResize(decoded, width: 1280)
-              : img.copyResize(decoded, height: 1280);
-          bytes = img.encodeJpg(resized, quality: 85);
-        }
+        final bytes = await compute(_shrinkForGemini, await XFile(path).readAsBytes());
         parts.add(gai.DataPart('image/jpeg', bytes));
       }
       final response = await model.generateContent([
@@ -375,6 +367,7 @@ class GeminiService {
     required Map<String, List<String>> availableSubHeads,
     List<String>? tripLocations,
     String? modelName,
+    void Function(AiScanStage stage)? onStage,
   }) async {
     if (imagePaths.isEmpty) return null;
 
@@ -385,8 +378,10 @@ class GeminiService {
         !kIsWeb &&
         !ImageUtils.isRenderedPdfPage(imagePaths.first)) {
       try {
+        onStage?.call(AiScanStage.readingTextOnPhone);
         final ocrText = await OcrService.extractTextFromImagePath(imagePaths.first);
         if (ocrText != null && OcrService.isOcrSufficient(ocrText)) {
+          onStage?.call(AiScanStage.askingGeminiWithText);
           debugPrint('GeminiService: High quality OCR text extracted (${ocrText.length} chars), using fast text prompt');
           final result = await _analyzeFromText(
             apiKey,
@@ -412,6 +407,7 @@ class GeminiService {
     }
 
     // Multimodal Vision Fallback & Multi-page document handling
+    onStage?.call(AiScanStage.askingGeminiWithImages);
     return _analyzeFromImage(
       apiKey,
       imagePaths,
@@ -497,4 +493,30 @@ class GeminiService {
       );
     }
   }
+}
+
+/// What [GeminiService.analyzeBill] is doing, for progress on screen.
+enum AiScanStage {
+  /// On-device text recognition of a single photo.
+  readingTextOnPhone,
+
+  /// The recognised text was enough; Gemini is reading it.
+  askingGeminiWithText,
+
+  /// The page images are being sent to Gemini (PDFs, several pages, or
+  /// photos whose text could not be read on the phone).
+  askingGeminiWithImages,
+}
+
+/// Shrinks a bill image to at most 1280 px as JPEG for upload. Runs on a
+/// background isolate so the screen keeps animating.
+Uint8List _shrinkForGemini(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null || (decoded.width <= 1280 && decoded.height <= 1280)) {
+    return bytes;
+  }
+  final resized = decoded.width >= decoded.height
+      ? img.copyResize(decoded, width: 1280)
+      : img.copyResize(decoded, height: 1280);
+  return Uint8List.fromList(img.encodeJpg(resized, quality: 85));
 }

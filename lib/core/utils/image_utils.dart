@@ -62,15 +62,8 @@ class ImageUtils {
       final bytes = await xfile.readAsBytes();
       if (bytes.isEmpty) return null;
       // Normalize to high-quality JPEG (max 1800px for crystal-clear readability & 60% smaller size)
-      final decoded = img.decodeImage(bytes);
-      if (decoded != null) {
-        img.Image processed = decoded;
-        if (decoded.width > 1800 || decoded.height > 1800) {
-          processed = decoded.width >= decoded.height
-              ? img.copyResize(decoded, width: 1800)
-              : img.copyResize(decoded, height: 1800);
-        }
-        final jpgBytes = Uint8List.fromList(img.encodeJpg(processed, quality: 85));
+      final jpgBytes = await reencodeBillImage(bytes);
+      if (jpgBytes != null) {
         return await _persistImageBytesToBillsDir(jpgBytes, extension: '.jpg');
       }
 
@@ -136,15 +129,8 @@ class ImageUtils {
       }
 
       // Try to decode using the `image` package (supports many formats like PNG/JPEG/WebP).
-      final decoded = ext == '.pdf' ? null : img.decodeImage(rawBytes);
-      if (decoded != null) {
-        img.Image processed = decoded;
-        if (decoded.width > 1800 || decoded.height > 1800) {
-          processed = decoded.width >= decoded.height
-              ? img.copyResize(decoded, width: 1800)
-              : img.copyResize(decoded, height: 1800);
-        }
-        final jpgBytes = Uint8List.fromList(img.encodeJpg(processed, quality: 85));
+      final jpgBytes = ext == '.pdf' ? null : await reencodeBillImage(rawBytes);
+      if (jpgBytes != null) {
         final destPath = await _persistImageBytesToBillsDir(jpgBytes, extension: '.jpg');
         if (destPath != null) return destPath;
       }
@@ -370,4 +356,22 @@ class ImageUtils {
       return null;
     }
   }
+}
+
+/// Decodes a photo, shrinks it to at most 1800 px and re-encodes it as JPEG
+/// (quality 85). Runs on a background isolate: decoding a 12 MP photo in
+/// Dart takes a second or more and would otherwise freeze the screen.
+/// Null if the bytes are not an image the `image` package can read.
+Future<Uint8List?> reencodeBillImage(Uint8List bytes) => compute(_reencodeBillImage, bytes);
+
+Uint8List? _reencodeBillImage(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return null;
+  var processed = decoded;
+  if (decoded.width > 1800 || decoded.height > 1800) {
+    processed = decoded.width >= decoded.height
+        ? img.copyResize(decoded, width: 1800)
+        : img.copyResize(decoded, height: 1800);
+  }
+  return Uint8List.fromList(img.encodeJpg(processed, quality: 85));
 }

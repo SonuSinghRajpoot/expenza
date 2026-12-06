@@ -56,7 +56,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
           SliverAppBar.large(
             // Semi-bold: the default regular weight looks thin this large.
             title: const Text(
-              'My trips',
+              'Trips',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             backgroundColor: AppDesign.surfaceOf(context),
