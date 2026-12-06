@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'dashboard/expenses_list_screen.dart';
+import 'insights/insights_screen.dart';
 import 'profile/profile_screen.dart';
 import '../core/theme/app_design.dart';
 import '../core/theme/app_text_styles.dart';
@@ -61,6 +62,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         },
         children: const [
           ExpensesScreen(),
+          InsightsScreen(),
           ProfileScreen(),
         ],
       ),
@@ -86,6 +88,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               icon: Icon(Icons.luggage_outlined),
               selectedIcon: Icon(Icons.luggage),
               label: 'Trips',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights),
+              label: 'Insights',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),

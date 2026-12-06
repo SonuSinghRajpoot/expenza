@@ -208,6 +208,9 @@ class ExpenseListItemWidget extends StatelessWidget {
   /// Shown above the row when it starts a new day.
   final Widget? header;
 
+  /// Puts the date in front of the location, for lists not grouped by day.
+  final bool showDate;
+
   const ExpenseListItemWidget({
     super.key,
     required this.expense,
@@ -215,6 +218,7 @@ class ExpenseListItemWidget extends StatelessWidget {
     this.isFirst = true,
     this.isLast = true,
     this.header,
+    this.showDate = false,
   });
 
   @override
@@ -260,9 +264,10 @@ class ExpenseListItemWidget extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (place.isNotEmpty || multiDay)
+                  if (place.isNotEmpty || multiDay || showDate)
                     Text(
                       [
+                        if (showDate) formatDayHeader(expense.startDate),
                         if (place.isNotEmpty) place,
                         if (multiDay)
                           'until ${DateFormat('d MMM').format(expense.endDate)}',
