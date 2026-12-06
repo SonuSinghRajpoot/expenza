@@ -10,7 +10,8 @@ import '../../providers/trip_provider.dart';
 import '../../widgets/date_range_sheet.dart';
 import '../dashboard/trip_card.dart' show formatInr, tripStatusColor, tripStatusLabel, formatTripDates;
 import '../profile/settings_widgets.dart';
-import 'insight_expenses_screen.dart';
+import 'breakdown_chart.dart';
+import 'insight_subheads_screen.dart';
 import 'insights_data.dart';
 
 /// Spending across trips by category and sub-category, for all trips or a
@@ -27,7 +28,6 @@ class InsightsScreen extends ConsumerStatefulWidget {
 
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   InsightScope _scope = const InsightScope();
-  final Set<String> _expanded = {};
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -242,76 +242,23 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _categories(BuildContext context, InsightSummary s) {
-    final border = AppDesign.borderOf(context);
-    final rows = <Widget>[];
-    for (var i = 0; i < s.heads.length; i++) {
-      final h = s.heads[i];
-      final open = _expanded.contains(h.head);
-      final color = getExpenseHeadColor(h.head);
-      if (i > 0) rows.add(Divider(height: 1, thickness: 1, indent: 68, color: border));
-      rows.add(
-        _CategoryRow(
-          icon: getExpenseIcon(h.head, null),
-          color: color,
-          title: h.head,
-          amount: h.amount,
-          share: s.total == 0 ? 0 : h.amount / s.total,
-          count: h.count,
-          expanded: open,
-          onTap: () => setState(() => open ? _expanded.remove(h.head) : _expanded.add(h.head)),
+    return BreakdownCard(
+      total: s.total,
+      items: [
+        for (final h in s.heads)
+          BreakdownItem(
+            label: h.head,
+            amount: h.amount,
+            count: h.count,
+            color: getExpenseHeadColor(h.head),
+            icon: getExpenseIcon(h.head, null),
+          ),
+      ],
+      onOpen: (i) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => InsightSubHeadsScreen(scope: _scope, head: s.heads[i].head, now: _now),
         ),
-      );
-      rows.add(
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !open
-              ? const SizedBox(width: double.infinity)
-              : Column(
-                  children: [
-                    for (final sub in h.subHeads)
-                      _SubCategoryRow(
-                        icon: getExpenseIcon(h.head, sub.name == otherSubHead ? null : sub.name),
-                        color: color,
-                        title: sub.name,
-                        amount: sub.amount,
-                        share: h.amount == 0 ? 0 : sub.amount / h.amount,
-                        count: sub.count,
-                        onTap: () => _openExpenses(h.head, sub.name),
-                      ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(60, 0, 16, 8),
-                        child: TextButton.icon(
-                          onPressed: () => _openExpenses(h.head, null),
-                          icon: const Icon(Icons.list_alt_outlined, size: 18),
-                          label: Text('All ${h.count} ${h.head} ${h.count == 1 ? 'expense' : 'expenses'}'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      );
-    }
-    return Material(
-      color: AppDesign.surfaceElevatedOf(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: rows),
-    );
-  }
-
-  void _openExpenses(String head, String? subHead) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => InsightExpensesScreen(scope: _scope, head: head, subHead: subHead, now: _now),
       ),
     );
   }
@@ -427,200 +374,6 @@ class _Stat extends StatelessWidget {
         ),
         if (detail != null) Text(detail!, style: AppTextStyles.captionOf(context)),
       ],
-    );
-  }
-}
-
-/// Rounded share bar on a faint track.
-class ShareBar extends StatelessWidget {
-  final double fraction;
-  final Color color;
-  final double height;
-
-  const ShareBar({super.key, required this.fraction, required this.color, this.height = 6});
-
-  @override
-  Widget build(BuildContext context) {
-    final f = fraction.clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(height),
-      child: SizedBox(
-        height: height,
-        child: Stack(
-          children: [
-            Positioned.fill(child: ColoredBox(color: color.withValues(alpha: 0.14))),
-            FractionallySizedBox(
-              widthFactor: f == 0 ? 0 : f.clamp(0.02, 1.0),
-              heightFactor: 1,
-              child: ColoredBox(color: color),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-String _percent(double share) {
-  final p = share * 100;
-  if (p > 0 && p < 1) return '<1%';
-  return '${p.round()}%';
-}
-
-class _CategoryRow extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final double amount;
-  final double share;
-  final int count;
-  final bool expanded;
-  final VoidCallback onTap;
-
-  const _CategoryRow({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.amount,
-    required this.share,
-    required this.count,
-    required this.expanded,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      expanded: expanded,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const Gap(12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyLargeOf(
-                              context,
-                            ).copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const Gap(8),
-                        Text(
-                          formatInr(amount),
-                          style: AppTextStyles.bodyLargeOf(context).copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                    const Gap(8),
-                    ShareBar(fraction: share, color: color),
-                    const Gap(6),
-                    Text(
-                      '${_percent(share)} · $count ${count == 1 ? 'expense' : 'expenses'}',
-                      style: AppTextStyles.captionOf(context),
-                    ),
-                  ],
-                ),
-              ),
-              const Gap(4),
-              AnimatedRotation(
-                turns: expanded ? 0.5 : 0,
-                duration: const Duration(milliseconds: 220),
-                child: Icon(Icons.expand_more, color: AppDesign.textTertiaryOf(context)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SubCategoryRow extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final double amount;
-  final double share;
-  final int count;
-  final VoidCallback onTap;
-
-  const _SubCategoryRow({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.amount,
-    required this.share,
-    required this.count,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final secondary = AppDesign.textSecondaryOf(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(68, 8, 12, 8),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: secondary),
-            const Gap(10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodyMediumOf(
-                            context,
-                          ).copyWith(fontSize: 14, fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      const Gap(8),
-                      Text(
-                        formatInr(amount),
-                        style: AppTextStyles.bodyMediumOf(context).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                  const Gap(6),
-                  ShareBar(fraction: share, color: color.withValues(alpha: 0.75), height: 4),
-                  const Gap(4),
-                  Text(
-                    '${_percent(share)} · $count ${count == 1 ? 'expense' : 'expenses'}',
-                    style: AppTextStyles.captionOf(context),
-                  ),
-                ],
-              ),
-            ),
-            const Gap(4),
-            Icon(Icons.chevron_right, size: 20, color: AppDesign.textTertiaryOf(context)),
-          ],
-        ),
-      ),
     );
   }
 }

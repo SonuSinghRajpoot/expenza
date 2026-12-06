@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:field_expense_manager/models/expense.dart';
 import 'package:field_expense_manager/models/trip.dart';
 import 'package:field_expense_manager/providers/trip_provider.dart';
+import 'package:field_expense_manager/screens/insights/breakdown_chart.dart';
 import 'package:field_expense_manager/screens/insights/insight_expenses_screen.dart';
+import 'package:field_expense_manager/screens/insights/insight_subheads_screen.dart';
 import 'package:field_expense_manager/screens/insights/insights_data.dart';
 import 'package:field_expense_manager/screens/insights/insights_screen.dart';
 
@@ -140,20 +142,32 @@ void main() {
     expect(_all.where((te) => thisMonth.includes(te, _now)).length, 4);
   });
 
-  testWidgets('screen: summary, categories expand, drill down', (tester) async {
+  testWidgets('screen: summary, donut, sub-category screen, expenses', (tester) async {
     await _pump(tester);
     expect(find.text('Insights'), findsWidgets);
     expect(find.text('All trips'), findsOneWidget);
     expect(find.text('All time'), findsOneWidget);
-    expect(find.text('₹13,300'), findsOneWidget);
+    expect(find.text('₹13,300'), findsWidgets); // summary + donut centre
     expect(find.text('₹600 in 1 expense without bill'), findsOneWidget);
     expect(find.text('Travel'), findsOneWidget);
-    expect(find.text('56% · 3 expenses'), findsOneWidget); // 7400 / 13300
+    expect(find.text('56%'), findsOneWidget); // 7400 / 13300
 
-    await tester.tap(find.text('Travel'));
+    // Tapping the top of the ring selects the first (largest) slice.
+    final donut = tester.getRect(find.byType(BreakdownCard)).topCenter;
+    await tester.tapAt(donut + const Offset(0, 24 + 14));
     await tester.pumpAndSettle();
+    expect(find.text('Travel'), findsNWidgets(2)); // legend + centre
+    expect(find.text('₹7,400'), findsNWidgets(2));
+
+    final travelRow = find.ancestor(of: find.text('3 expenses'), matching: find.byType(InkWell)).first;
+    await tester.ensureVisible(travelRow);
+    await tester.pumpAndSettle();
+    await tester.tap(travelRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(InsightSubHeadsScreen), findsOneWidget);
     expect(find.text('Flight'), findsOneWidget);
     expect(find.text('Cab'), findsOneWidget);
+    expect(find.text('81%'), findsOneWidget); // 6000 / 7400
     expect(find.text('All 3 Travel expenses'), findsOneWidget);
 
     await tester.tap(find.text('Cab'));
@@ -174,7 +188,7 @@ void main() {
     await tester.tap(find.text('Show 1 trip'));
     await tester.pumpAndSettle();
     expect(find.text('Delhi visit'), findsOneWidget); // chip label
-    expect(find.text('₹12,000'), findsOneWidget);
+    expect(find.text('₹12,000'), findsWidgets);
   });
 
   testWidgets('period filter narrows to this quarter', (tester) async {
@@ -183,13 +197,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('This quarter'));
     await tester.pumpAndSettle();
-    expect(find.text('₹12,000'), findsOneWidget);
+    expect(find.text('₹12,000'), findsWidgets);
   });
 
   testWidgets('large text (1.5x) does not overflow', (tester) async {
     await _pump(tester, textScale: 1.5);
-    await tester.tap(find.text('Travel'));
+    final travelRow = find.ancestor(of: find.text('Travel'), matching: find.byType(InkWell)).first;
+    await tester.ensureVisible(travelRow);
+    await tester.pumpAndSettle();
+    await tester.tap(travelRow);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.byType(InsightSubHeadsScreen), findsOneWidget);
   });
 }
