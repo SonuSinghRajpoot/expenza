@@ -135,10 +135,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
       // Manual entry from the share flow: head / sub-head picked by the user.
       final head = data['head']?.toString();
-      if (head != null && ExpenseConstants.heads.contains(head)) {
+      final categories = ref.read(categorySettingsProvider);
+      if (head != null && categories.allHeads.contains(head)) {
         _selectedHead = head;
         final subHead = data['subHead']?.toString();
-        if ((ExpenseConstants.subHeads[head] ?? const []).contains(subHead)) {
+        if (categories.subHeadsOf(head).contains(subHead)) {
           _selectedSubHead = subHead;
         }
       }
@@ -842,16 +843,23 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     // already uses.
     final categories = ref.watch(categorySettingsProvider);
     final original = widget.expense;
+    // An expense keeps a category even if it was deleted since.
+    final allHeads = [
+      ...categories.allHeads,
+      if (original != null && !categories.allHeads.contains(original.head)) original.head,
+    ];
     final heads = [
-      for (final h in ExpenseConstants.heads)
+      for (final h in allHeads)
         if (categories.isHeadEnabled(h) || h == _selectedHead || h == original?.head) h,
     ];
+    final keptSub = _selectedHead == original?.head ? original?.subHead : null;
+    final allSubs = [
+      ...categories.subHeadsOf(_selectedHead),
+      if (keptSub != null && !categories.subHeadsOf(_selectedHead).contains(keptSub)) keptSub,
+    ];
     final subHeads = [
-      for (final s in ExpenseConstants.subHeads[_selectedHead] ?? const <String>[])
-        if (categories.isSubHeadEnabled(_selectedHead, s) ||
-            s == _selectedSubHead ||
-            (_selectedHead == original?.head && s == original?.subHead))
-          s,
+      for (final s in allSubs)
+        if (categories.isSubHeadEnabled(_selectedHead, s) || s == _selectedSubHead || s == keptSub) s,
     ];
     final primary = Theme.of(context).colorScheme.primary;
 

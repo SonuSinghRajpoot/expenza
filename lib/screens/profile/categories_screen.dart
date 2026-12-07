@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 
 import '../../core/constants/category_settings.dart';
-import '../../core/constants/expense_constants.dart';
 import '../../core/constants/expense_icons.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -12,15 +11,28 @@ import '../../widgets/compact_switch.dart';
 import '../../widgets/expense_icon.dart';
 import 'settings_widgets.dart';
 
-/// Settings › Categories: turn built-in heads and sub-heads on or off on
-/// this device, and give sub-heads your own SVG icons.
+/// Settings › Categories: turn heads and sub-heads on or off on this
+/// device, add your own, and give them your own SVG icons.
 class CategoriesScreen extends ConsumerWidget {
   const CategoriesScreen({super.key});
 
-  /// Settings subtitle, e.g. "All on" or "3 turned off · 2 custom icons".
+  /// Colours offered for a new category.
+  static const List<int> palette = [
+    0xFF0D9488, // teal
+    0xFF4F46E5, // indigo
+    0xFFDB2777, // pink
+    0xFFD97706, // amber
+    0xFF0284C7, // sky
+    0xFF7C3AED, // violet
+    0xFF65A30D, // lime
+    0xFF475569, // slate
+  ];
+
+  /// Settings subtitle, e.g. "All on · 2 added · 1 custom icon".
   static String summary(CategorySettings s) {
     final parts = <String>[
       if (s.disabledCount == 0) 'All on' else '${s.disabledCount} turned off',
+      if (s.addedCount > 0) '${s.addedCount} added',
       if (s.svgIcons.length == 1) '1 custom icon',
       if (s.svgIcons.length > 1) '${s.svgIcons.length} custom icons',
     ];
@@ -52,14 +64,18 @@ class CategoriesScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 20),
             child: Text(
-              "Turn off what you don't use. It's hidden when you add an expense and from AI-Scan; "
-              'expenses that already use it keep it. These settings stay on this phone.',
+              "Add your own categories, or turn off what you don't use. Turned-off ones are hidden when you "
+              'add an expense and from AI-Scan; expenses that already use them keep them. '
+              'These settings stay on this phone.',
               style: AppTextStyles.bodyMediumOf(context).copyWith(color: AppDesign.textSecondaryOf(context)),
             ),
           ),
           SettingsSection(
             title: 'Categories',
-            children: [for (final head in ExpenseConstants.heads) _HeadRow(head: head, settings: settings)],
+            children: [
+              for (final head in settings.allHeads) _HeadRow(head: head, settings: settings),
+              _AddRow(label: 'Add category', onTap: () => _addHead(context, ref)),
+            ],
           ),
         ],
       ),
@@ -71,7 +87,10 @@ class CategoriesScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Reset categories?'),
-        content: const Text('All categories and sub-categories are turned back on, and custom icons are removed.'),
+        content: const Text(
+          'All built-in categories and sub-categories are turned back on, and custom icons are removed. '
+          'Categories you added are removed too; expenses that use them keep them.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Reset')),
@@ -80,6 +99,207 @@ class CategoriesScreen extends ConsumerWidget {
     );
     if (ok == true) await ref.read(categorySettingsProvider.notifier).resetAll();
   }
+
+  Future<void> _addHead(BuildContext context, WidgetRef ref) async {
+    final settings = ref.read(categorySettingsProvider);
+    final used = settings.customHeads.map((c) => c.color).toSet();
+    final result = await showDialog<({String name, int color})>(
+      context: context,
+      builder: (_) => _NameDialog(
+        title: 'New category',
+        label: 'Category name',
+        hint: 'e.g. Training',
+        action: 'Add',
+        validate: settings.newHeadError,
+        initialColor: palette.firstWhere((c) => !used.contains(c), orElse: () => palette.first),
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    await _change(context, () async {
+      final head = await ref.read(categorySettingsProvider.notifier).addHead(result.name, result.color);
+      if (context.mounted) {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryHeadScreen(head: head)));
+      }
+    });
+  }
+}
+
+/// "Add …" row at the end of a list.
+class _AddRow extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _AddRow({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(color: primary.withValues(alpha: 0.10), shape: BoxShape.circle),
+                  child: Icon(Icons.add_rounded, size: 20, color: primary),
+                ),
+                const Gap(16),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppTextStyles.bodyLargeOf(
+                      context,
+                    ).copyWith(fontSize: 16, fontWeight: FontWeight.w600, color: primary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a name (and a colour for a new category).
+class _NameDialog extends StatefulWidget {
+  final String title;
+  final String label;
+  final String hint;
+  final String action;
+  final String? Function(String) validate;
+
+  /// Shows the colour picker when set.
+  final int? initialColor;
+
+  const _NameDialog({
+    required this.title,
+    required this.label,
+    required this.hint,
+    required this.action,
+    required this.validate,
+    this.initialColor,
+  });
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  final _name = TextEditingController();
+  String? _error;
+  int? _color;
+
+  @override
+  void initState() {
+    super.initState();
+    _color = widget.initialColor;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final error = widget.validate(_name.text);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.pop(context, (name: _name.text.trim(), color: _color ?? CategoriesScreen.palette.first));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      scrollable: true,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _name,
+            autofocus: true,
+            maxLength: CategorySettings.maxNameLength,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(labelText: widget.label, hintText: widget.hint, errorText: _error),
+          ),
+          if (_color != null) ...[
+            const Gap(8),
+            Text('Colour', style: AppTextStyles.captionOf(context)),
+            const Gap(8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in CategoriesScreen.palette)
+                  Semantics(
+                    label: 'Colour ${CategoriesScreen.palette.indexOf(c) + 1}',
+                    selected: c == _color,
+                    button: true,
+                    child: InkResponse(
+                      onTap: () => setState(() => _color = c),
+                      radius: 22,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Color(c),
+                          shape: BoxShape.circle,
+                          border: c == _color
+                              ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3)
+                              : null,
+                        ),
+                        child: c == _color ? const Icon(Icons.check_rounded, size: 18, color: Colors.white) : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _submit, child: Text(widget.action)),
+      ],
+    );
+  }
+}
+
+/// Asks before deleting something the user added.
+Future<bool> _confirmDelete(BuildContext context, {required String title, required String message}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
 }
 
 /// Runs a settings change and shows why if it was refused.
@@ -124,17 +344,21 @@ class _HeadRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final on = settings.isHeadEnabled(head);
-    final subs = ExpenseConstants.subHeads[head] ?? const <String>[];
+    final subs = settings.subHeadsOf(head);
     final subsOn = subs.where((s) => settings.isSubHeadEnabled(head, s)).length;
-    final custom = subs.where((s) => settings.svgFor(head, s) != null).length;
-    final subtitle = !on
-        ? 'Off'
-        : [
-            subsOn == subs.length
-                ? 'All ${subs.length} sub-categories on'
-                : '$subsOn of ${subs.length} sub-categories on',
-            if (custom > 0) '$custom custom ${custom == 1 ? 'icon' : 'icons'}',
-          ].join(' · ');
+    final custom = [null, ...subs].where((s) => settings.svgFor(head, s) != null).length;
+    final subtitle = [
+      if (settings.isCustomHead(head)) 'Added by you',
+      if (!on)
+        'Off'
+      else if (subs.isEmpty)
+        'No sub-categories yet'
+      else if (subsOn == subs.length)
+        subs.length == 1 ? '1 sub-category' : 'All ${subs.length} sub-categories on'
+      else
+        '$subsOn of ${subs.length} sub-categories on',
+      if (on && custom > 0) '$custom custom ${custom == 1 ? 'icon' : 'icons'}',
+    ].join(' · ');
     return Semantics(
       button: true,
       hint: 'Opens $head sub-categories',
@@ -162,7 +386,8 @@ class _HeadRow extends ConsumerWidget {
   }
 }
 
-/// One head's sub-categories: on/off and custom icons.
+/// One head: on/off, its icon, and its sub-categories (on/off, icons, add,
+/// delete the ones you added).
 class CategoryHeadScreen extends ConsumerWidget {
   final String head;
 
@@ -173,25 +398,54 @@ class CategoryHeadScreen extends ConsumerWidget {
     final settings = ref.watch(categorySettingsProvider);
     final notifier = ref.read(categorySettingsProvider.notifier);
     final headOn = settings.isHeadEnabled(head);
-    final subs = ExpenseConstants.subHeads[head] ?? const <String>[];
+    final subs = settings.subHeadsOf(head);
+    final isCustom = settings.isCustomHead(head);
+    // Deleted from another screen (or reset): nothing left to show.
+    if (!settings.allHeads.contains(head)) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('This category was removed.')),
+      );
+    }
     return Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
       appBar: AppBar(
         title: Text(head, style: const TextStyle(fontWeight: FontWeight.w600)),
         backgroundColor: AppDesign.surfaceOf(context),
         surfaceTintColor: Colors.transparent,
+        actions: [
+          if (isCustom)
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (_) => _deleteHead(context, ref),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete category'))],
+            ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(AppDesign.screenHorizontalPadding, 4, AppDesign.screenHorizontalPadding, 32),
         children: [
           OutlinedCard(
-            child: CompactSwitchListTile(
-              title: Text('Use $head', style: const TextStyle(fontWeight: FontWeight.w500)),
-              subtitle: Text(
-                headOn ? 'Shown when adding expenses and to AI-Scan' : 'Hidden when adding expenses and from AI-Scan',
-              ),
-              value: headOn,
-              onChanged: (v) => _change(context, () => notifier.setHeadEnabled(head, v)),
+            child: Column(
+              children: [
+                CompactSwitchListTile(
+                  title: Text('Use $head', style: const TextStyle(fontWeight: FontWeight.w500)),
+                  subtitle: Text(
+                    headOn
+                        ? 'Shown when adding expenses and to AI-Scan'
+                        : 'Hidden when adding expenses and from AI-Scan',
+                  ),
+                  value: headOn,
+                  onChanged: (v) => _change(context, () => notifier.setHeadEnabled(head, v)),
+                ),
+                Divider(height: 1, color: AppDesign.borderOf(context)),
+                SettingsTile(
+                  leading: _CategoryAvatar(head: head, enabled: headOn),
+                  title: 'Category icon',
+                  subtitle: settings.svgFor(head, null) != null ? 'Custom icon' : 'Built-in icon',
+                  onTap: () => showSvgIconSheet(context, head: head),
+                ),
+              ],
             ),
           ),
           const Gap(24),
@@ -206,7 +460,14 @@ class CategoryHeadScreen extends ConsumerWidget {
                     return SettingsTile(
                       leading: _CategoryAvatar(head: head, subHead: sub, enabled: headOn && on),
                       title: sub,
-                      subtitle: custom ? 'Custom icon' : 'Built-in icon',
+                      subtitle: [
+                        if (settings.isCustomSubHead(head, sub)) 'Added by you',
+                        custom
+                            ? 'Custom icon'
+                            : settings.svgFor(head, null) != null && !hasBuiltInSubHeadIcon(head, sub)
+                            ? "Category's icon"
+                            : 'Built-in icon',
+                      ].join(' · '),
                       onTap: () => showSvgIconSheet(context, head: head, subHead: sub),
                       trailing: Semantics(
                         label: 'Use $sub',
@@ -220,14 +481,15 @@ class CategoryHeadScreen extends ConsumerWidget {
                     );
                   },
                 ),
+              _AddRow(label: 'Add sub-category', onTap: () => _addSubHead(context, ref)),
             ],
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               headOn
-                  ? 'Tap a sub-category to paste your own SVG icon.'
-                  : 'Turn on $head to change its sub-categories. You can still set icons.',
+                  ? 'Tap a sub-category to paste your own SVG icon${subs.any((s) => settings.isCustomSubHead(head, s)) ? ' or delete one you added' : ''}.'
+                  : 'Turn on $head to switch its sub-categories on or off. You can still add them and set icons.',
               style: AppTextStyles.captionOf(context),
             ),
           ),
@@ -235,10 +497,41 @@ class CategoryHeadScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Future<void> _addSubHead(BuildContext context, WidgetRef ref) async {
+    final settings = ref.read(categorySettingsProvider);
+    final result = await showDialog<({String name, int color})>(
+      context: context,
+      builder: (_) => _NameDialog(
+        title: 'New $head sub-category',
+        label: 'Sub-category name',
+        hint: head == 'Travel' ? 'e.g. Metro' : 'e.g. Parking',
+        action: 'Add',
+        validate: (name) => settings.newSubHeadError(head, name),
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    await _change(context, () => ref.read(categorySettingsProvider.notifier).addSubHead(head, result.name));
+  }
+
+  Future<void> _deleteHead(BuildContext context, WidgetRef ref) async {
+    final ok = await _confirmDelete(
+      context,
+      title: 'Delete $head?',
+      message: '$head and its sub-categories are removed from this phone. Expenses that already use it keep it.',
+    );
+    if (!ok || !context.mounted) return;
+    await _change(context, () async {
+      await ref.read(categorySettingsProvider.notifier).deleteHead(head);
+      if (context.mounted) Navigator.pop(context);
+    });
+  }
 }
 
-/// Bottom sheet to paste SVG code for a sub-head's icon, with a preview.
-Future<void> showSvgIconSheet(BuildContext context, {required String head, required String subHead}) {
+/// Bottom sheet to paste SVG code for a sub-head's icon (or the head's,
+/// when [subHead] is null), with a preview. Sub-heads the user added can be
+/// deleted here too.
+Future<void> showSvgIconSheet(BuildContext context, {required String head, String? subHead}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -250,9 +543,9 @@ Future<void> showSvgIconSheet(BuildContext context, {required String head, requi
 
 class _SvgIconSheet extends ConsumerStatefulWidget {
   final String head;
-  final String subHead;
+  final String? subHead;
 
-  const _SvgIconSheet({required this.head, required this.subHead});
+  const _SvgIconSheet({required this.head, this.subHead});
 
   @override
   ConsumerState<_SvgIconSheet> createState() => _SvgIconSheetState();
@@ -302,6 +595,20 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _delete() async {
+    final sub = widget.subHead!;
+    final ok = await _confirmDelete(
+      context,
+      title: 'Delete $sub?',
+      message: '$sub is removed from ${widget.head} on this phone. Expenses that already use it keep it.',
+    );
+    if (!ok || !mounted) return;
+    await _change(context, () async {
+      await ref.read(categorySettingsProvider.notifier).deleteSubHead(widget.head, sub);
+      if (mounted) Navigator.pop(context);
+    });
+  }
+
   Future<void> _useBuiltIn() async {
     await ref.read(categorySettingsProvider.notifier).setSvgIcon(widget.head, widget.subHead, null);
     if (mounted) Navigator.pop(context);
@@ -310,7 +617,11 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
   @override
   Widget build(BuildContext context) {
     final color = getExpenseHeadColor(widget.head);
-    final hasSaved = ref.watch(categorySettingsProvider).svgFor(widget.head, widget.subHead) != null;
+    final settings = ref.watch(categorySettingsProvider);
+    final hasSaved = settings.svgFor(widget.head, widget.subHead) != null;
+    final sub = widget.subHead;
+    final canDelete = sub != null && settings.isCustomSubHead(widget.head, sub);
+    final name = sub ?? widget.head;
     final code = _code.text.trim();
     final builtIn = Icon(getExpenseIcon(widget.head, widget.subHead), size: 28, color: color);
     final preview = code.isEmpty || !code.contains('<svg')
@@ -331,10 +642,10 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Icon for ${widget.subHead}',
+              'Icon for $name',
               style: AppTextStyles.headline1Of(context).copyWith(fontSize: 22, fontWeight: FontWeight.w600),
             ),
-            Text('${widget.head} sub-category', style: AppTextStyles.captionOf(context)),
+            Text(sub == null ? 'Category' : '${widget.head} sub-category', style: AppTextStyles.captionOf(context)),
             const Gap(20),
             Row(
               children: [
@@ -396,6 +707,19 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
                 FilledButton(onPressed: _saving || code.isEmpty ? null : _save, child: const Text('Save icon')),
               ],
             ),
+            if (canDelete) ...[
+              const Gap(12),
+              Divider(color: AppDesign.borderOf(context)),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                  onPressed: _saving ? null : _delete,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Delete sub-category'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

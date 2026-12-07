@@ -1,12 +1,5 @@
 class ExpenseConstants {
-  static const List<String> heads = [
-    'Travel',
-    'Accommodation',
-    'Food',
-    'Event',
-    'Miscellaneous',
-    'Subscription',
-  ];
+  static const List<String> heads = ['Travel', 'Accommodation', 'Food', 'Event', 'Miscellaneous', 'Subscription'];
 
   /// Heads where the city is optional (the expense is not tied to a place).
   static const Set<String> headsWithOptionalCity = {'Subscription'};

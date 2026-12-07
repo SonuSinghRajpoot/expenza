@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_design.dart';
+import 'category_settings.dart';
 
 /// One icon per head, all from the outlined Material set so they look alike.
 const Map<String, IconData> _headIcons = {
@@ -45,21 +46,25 @@ const Map<String, Map<String, IconData>> _subHeadIcons = {
     'Gift Item': Icons.card_giftcard_outlined,
     'TV Rent': Icons.tv_outlined,
   },
-  'Miscellaneous': {
-    'Printing': Icons.print_outlined,
-    'Stationary': Icons.edit_outlined,
-  },
-  'Subscription': {
-    'Software / App': Icons.apps_outlined,
-  },
+  'Miscellaneous': {'Printing': Icons.print_outlined, 'Stationary': Icons.edit_outlined},
+  'Subscription': {'Software / App': Icons.apps_outlined},
 };
 
 /// Returns the appropriate icon for a given expense head and optional subHead.
 /// Used in Add Expense dialog, trip details, and expense detail view.
+/// Categories the user added get [customHeadIcon] until they paste their
+/// own SVG.
 IconData getExpenseIcon(String head, String? subHead) {
   final subHeadIcon = subHead == null ? null : _subHeadIcons[head]?[subHead];
-  return subHeadIcon ?? _headIcons[head] ?? Icons.receipt_outlined;
+  return subHeadIcon ?? _headIcons[head] ?? customHeadIcon;
 }
+
+/// Built-in icon for a category the user added.
+const IconData customHeadIcon = Icons.label_outline;
+
+/// Whether [subHead] has its own built-in icon (otherwise it shows its
+/// head's icon).
+bool hasBuiltInSubHeadIcon(String head, String subHead) => _subHeadIcons[head]?[subHead] != null;
 
 /// Colour for an expense head, matching the trip list and expense details.
 Color getExpenseHeadColor(String head) {
@@ -75,6 +80,8 @@ Color getExpenseHeadColor(String head) {
     case 'Subscription':
       return AppDesign.categorySubscription;
     default:
-      return AppDesign.categoryMisc;
+      // Categories the user added use the colour they picked.
+      final custom = categorySettingsListenable.value.customHeadColor(head);
+      return custom != null ? Color(custom) : AppDesign.categoryMisc;
   }
 }

@@ -125,6 +125,192 @@ void main() {
     });
   });
 
+  group('custom categories', () {
+    Future<CategorySettingsNotifier> fresh() async {
+      SharedPreferences.setMockInitialValues({});
+      CategorySettingsNotifier.preloaded = null;
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      return c.read(categorySettingsProvider.notifier);
+    }
+
+    test('add a category and sub-categories; Others stays last', () async {
+      final n = await fresh();
+      expect(await n.addHead('  Training ', 0xFF0D9488), 'Training');
+      await n.addSubHead('Training', 'Venue');
+      await n.addSubHead('Travel', 'Metro');
+      final s = categorySettingsListenable.value;
+      expect(s.allHeads.last, 'Training');
+      expect(s.subHeadsOf('Training'), ['Venue']);
+      expect(s.subHeadsOf('Travel').sublist(8), ['Local', 'Metro', 'Others']);
+      expect(s.enabledSubHeadMap['Training'], ['Venue']);
+      expect(s.isCustomSubHead('Travel', 'Metro'), isTrue);
+      expect(s.isCustomSubHead('Travel', 'Cab'), isFalse);
+      expect(CategoriesScreen.summary(s), 'All on · 3 added');
+
+      // Survives a save and reload.
+      final prefs = await SharedPreferences.getInstance();
+      final reloaded = await CategorySettingsNotifier.load();
+      expect(prefs.getString(CategorySettingsNotifier.prefKey), isNotNull);
+      expect(reloaded.customHeads.single.name, 'Training');
+      expect(reloaded.customHeadColor('Training'), 0xFF0D9488);
+      expect(reloaded.subHeadsOf('Travel'), contains('Metro'));
+    });
+
+    test('names must be new, short and not empty', () async {
+      final n = await fresh();
+      expect(() => n.addHead('travel', 1), throwsA(isA<CategoryChangeError>()));
+      expect(() => n.addHead('   ', 1), throwsA(isA<CategoryChangeError>()));
+      expect(() => n.addHead('x' * 31, 1), throwsA(isA<CategoryChangeError>()));
+      expect(() => n.addSubHead('Food', 'lunch'), throwsA(isA<CategoryChangeError>()));
+      expect(() => n.addSubHead('Food', 'a::b'), throwsA(isA<CategoryChangeError>()));
+      await n.addSubHead('Food', 'Tea');
+      expect(() => n.addSubHead('Food', 'TEA'), throwsA(isA<CategoryChangeError>()));
+    });
+
+    test('delete removes only what the user added, with its settings', () async {
+      final n = await fresh();
+      await n.addHead('Training', 1);
+      await n.addSubHead('Training', 'Venue');
+      await n.setSvgIcon('Training', null, _svg);
+      await n.setSvgIcon('Training', 'Venue', _svg);
+      await n.setHeadEnabled('Training', false);
+      await n.addSubHead('Travel', 'Metro');
+      await n.setSubHeadEnabled('Travel', 'Metro', false);
+
+      expect(() => n.deleteHead('Travel'), throwsA(isA<CategoryChangeError>()));
+      expect(() => n.deleteSubHead('Travel', 'Cab'), throwsA(isA<CategoryChangeError>()));
+
+      await n.deleteHead('Training');
+      await n.deleteSubHead('Travel', 'Metro');
+      expect(categorySettingsListenable.value.isDefault, isTrue);
+    });
+
+    test('saved custom categories are checked when loaded', () {
+      final s = CategorySettings.fromJson({
+        'customHeads': [
+          {'name': 'Training', 'color': 5},
+          {'name': 'travel', 'color': 5}, // clashes with a built-in
+          {'name': '', 'color': 5},
+        ],
+        'customSubHeads': {
+          'Training': ['Venue', 'venue'],
+          'Food': ['Lunch', 'Tea'],
+          'Gone': ['X'],
+        },
+        'disabledHeads': ['Training'],
+        'disabledSubHeads': ['Training::Venue'],
+        'svgIcons': {'Training::': _svg, 'Food::Tea': _svg},
+      });
+      expect(s.customHeads.map((c) => c.name), ['Training']);
+      expect(s.customSubHeads, {
+        'Training': ['Venue'],
+        'Food': ['Tea'],
+      });
+      expect(s.disabledHeads, {'Training'});
+      expect(s.disabledSubHeads, {'Training::Venue'});
+      expect(s.svgFor('Training', null), _svg);
+      expect(s.svgFor('Food', 'Tea'), _svg);
+    });
+
+    test('AI-Scan accepts categories the user added', () {
+      final r = GeminiService.normalizeResult(
+        {'head': 'training', 'subHead': 'VENUE'},
+        allowedHeads: const ['Travel', 'Training'],
+        allowedSubHeads: const {
+          'Training': ['Venue'],
+        },
+      );
+      expect(r['head'], 'Training');
+      expect(r['subHead'], 'Venue');
+    });
+  });
+
+  testWidgets('add a category, a sub-category, then delete them', (tester) async {
+    final c = await _pump(tester, const CategoriesScreen());
+    await tester.ensureVisible(find.text('Add category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add category'));
+    await tester.pumpAndSettle();
+    expect(find.text('New category'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Food');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('already a category'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Training');
+    await tester.tap(find.bySemanticsLabel('Colour 3'));
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    // Opens the new category straight away.
+    expect(find.byType(CategoryHeadScreen), findsOneWidget);
+    expect(find.text('Use Training'), findsOneWidget);
+    expect(c.read(categorySettingsProvider).customHeadColor('Training'), CategoriesScreen.palette[2]);
+
+    await tester.tap(find.text('Add sub-category'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Venue');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Venue'), findsOneWidget);
+    expect(find.text('Added by you · Built-in icon'), findsOneWidget);
+
+    // Delete the sub-category from its icon sheet.
+    await tester.tap(find.text('Venue'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Delete sub-category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete sub-category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Venue'), findsNothing);
+
+    // Delete the category from the menu.
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoriesScreen), findsOneWidget);
+    expect(find.text('Training'), findsNothing);
+    expect(c.read(categorySettingsProvider).isDefault, isTrue);
+  });
+
+  testWidgets('expense form offers categories the user added', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    CategorySettingsNotifier.preloaded = const CategorySettings(
+      customHeads: [CustomHead('Training', 0xFF0D9488)],
+      customSubHeads: {
+        'Training': ['Venue'],
+        'Food': ['Tea'],
+      },
+    );
+    categorySettingsListenable.value = CategorySettingsNotifier.preloaded!;
+    addTearDown(() {
+      CategorySettingsNotifier.preloaded = null;
+      categorySettingsListenable.value = CategorySettings.defaults;
+    });
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tripListProvider.overrideWith(_FakeTrips.new)],
+        child: MaterialApp(theme: ThemeData(useMaterial3: true), home: const ExpenseFormScreen(tripId: 1)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ChoiceChip, 'Tea'), findsOneWidget); // Food is the default
+    final training = find.widgetWithText(ChoiceChip, 'Training');
+    await tester.ensureVisible(training);
+    await tester.pumpAndSettle();
+    await tester.tap(training);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ChoiceChip, 'Venue'), findsOneWidget);
+  });
+
   test('validateSvgIcon accepts SVG and explains bad code', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     expect(await validateSvgIcon(_svg), isNull);
@@ -217,9 +403,13 @@ void main() {
   testWidgets('large text (1.5x) does not overflow', (tester) async {
     await _pump(tester, const CategoriesScreen(), textScale: 1.5);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Accommodation'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Accommodation'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Guest House'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guest House'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

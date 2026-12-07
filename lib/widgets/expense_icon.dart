@@ -22,7 +22,12 @@ class ExpenseIcon extends StatelessWidget {
     return ValueListenableBuilder<CategorySettings>(
       valueListenable: categorySettingsListenable,
       builder: (context, settings, _) {
-        final svg = settings.svgFor(head, subHead);
+        // A sub-head without its own icon shows its head's, as built-in
+        // icons do.
+        final sub = subHead;
+        final svg =
+            settings.svgFor(head, sub) ??
+            (sub == null || hasBuiltInSubHeadIcon(head, sub) ? null : settings.svgFor(head, null));
         final fallback = Icon(getExpenseIcon(head, subHead), size: size, color: color);
         if (svg == null) return fallback;
         final tint = color ?? IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
