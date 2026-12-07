@@ -92,15 +92,14 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   String? _error;
   int _run = 0;
 
-  static const _hints = [
-    'Looking for the total amount…',
-    'Checking the bill date…',
-    'Finding the city…',
-    'Picking a category…',
-    'Reading the merchant name…',
-  ];
-  int _hint = 0;
-  Timer? _hintTimer;
+  /// Gemini returns every field in one answer, so the step says so instead
+  /// of suggesting separate look-ups.
+  static const _geminiReading = 'Reading amount, date, city and category in one go';
+  static const _checkingText = 'Checking the text on your phone';
+  static const _stillWorking = 'Still working… a slow connection can take a little longer';
+
+  /// Shows [_stillWorking] if Gemini takes a while.
+  Timer? _slowTimer;
 
   @override
   void initState() {
@@ -113,7 +112,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
 
   @override
   void dispose() {
-    _hintTimer?.cancel();
+    _slowTimer?.cancel();
     super.dispose();
   }
 
@@ -180,7 +179,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       // then text or images to Gemini) all show as one step.
       void onStage(AiScanStage stage) {
         if (!mounted || run != _run) return;
-        _set(() => _startGemini(firstHint: stage == AiScanStage.readingTextOnPhone ? 'Reading the text…' : null));
+        _set(() => _showGeminiStage(stage));
       }
 
       final Future<Map<String, dynamic>?> analysis;
@@ -210,7 +209,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
         );
       }
       final result = await _paced(analysis, const Duration(milliseconds: 900));
-      _hintTimer?.cancel();
+      _slowTimer?.cancel();
       if (!mounted || run != _run || _leaving) return;
 
       if (result == null) {
@@ -236,29 +235,33 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       if (!mounted || run != _run || _leaving) return;
       _openForm(normalized);
     } catch (e) {
-      _hintTimer?.cancel();
+      _slowTimer?.cancel();
       if (!mounted || run != _run) return;
       final step = _steps.firstWhereOrNull((s) => s.state == _StepState.active) ?? _gemini;
       _fail(step, ErrorHandler.getUserFriendlyMessage(e));
     }
   }
 
-  void _startGemini({String? firstHint}) {
-    if (_gemini.state == _StepState.active) return;
+  /// Shows what is really happening: the on-phone text check, then the one
+  /// Gemini request. After 8 s of Gemini, a "still working" note.
+  void _showGeminiStage(AiScanStage stage) {
     _gemini.state = _StepState.active;
-    _gemini.detail = firstHint ?? _hints.first;
-    _hint = firstHint == null ? 0 : -1;
-    _hintTimer?.cancel();
-    _hintTimer = Timer.periodic(const Duration(milliseconds: 1800), (_) {
+    if (stage == AiScanStage.readingTextOnPhone) {
+      _gemini.detail = _checkingText;
+      return;
+    }
+    if (_gemini.detail == _geminiReading || _gemini.detail == _stillWorking) return;
+    _gemini.detail = _geminiReading;
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 8), () {
       _set(() {
-        _hint = (_hint + 1) % _hints.length;
-        if (_gemini.state == _StepState.active) _gemini.detail = _hints[_hint];
+        if (_gemini.state == _StepState.active) _gemini.detail = _stillWorking;
       });
     });
   }
 
   void _fail(_Step step, String message) {
-    _hintTimer?.cancel();
+    _slowTimer?.cancel();
     _set(() {
       step.state = _StepState.failed;
       step.detail = null;
@@ -280,7 +283,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   void _openForm(Map<String, dynamic>? aiResult) {
     if (_leaving || _images == null) return;
     _leaving = true;
-    _hintTimer?.cancel();
+    _slowTimer?.cancel();
     final images = _images!;
     if (aiResult != null) {
       ScaffoldMessenger.of(
@@ -304,7 +307,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   void _close() {
     if (_leaving) return;
     _leaving = true;
-    _hintTimer?.cancel();
+    _slowTimer?.cancel();
     final created = (_images ?? const <String>[]).where((p) => !widget.paths.contains(p));
     for (final p in created) {
       try {

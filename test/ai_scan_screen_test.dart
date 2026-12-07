@@ -11,19 +11,21 @@ Future<void> _pump(WidgetTester tester, AiScanScreen screen) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ProviderScope(
-    child: MaterialApp(
-      theme: ThemeData(useMaterial3: true),
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
-            child: const Text('open'),
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: ThemeData(useMaterial3: true),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => screen)),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
     ),
-  ));
+  );
   await tester.tap(find.text('open'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400)); // route fade-in
@@ -50,13 +52,15 @@ void main() {
     expect(find.text('2 pages ready'), findsOneWidget);
     expect(find.text('2 pages'), findsOneWidget);
     expect(find.text('Reading the text on your phone'), findsNothing);
-    expect(find.text('Looking for the total amount…'), findsOneWidget);
+    expect(find.text('Reading amount, date, city and category in one go'), findsOneWidget);
     expect(find.text('Fill in manually instead'), findsOneWidget);
 
-    // Hints rotate while Gemini reads.
+    // The line stays put (one request), with a note if it takes a while.
     await tester.pump(const Duration(milliseconds: 1900));
+    expect(find.text('Reading amount, date, city and category in one go'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Checking the bill date…'), findsOneWidget);
+    expect(find.textContaining('Still working'), findsOneWidget);
 
     answer.complete(null);
     await tester.pump(const Duration(milliseconds: 1000));
