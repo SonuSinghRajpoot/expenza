@@ -12,6 +12,7 @@ import '../expense_form/expense_detail_view.dart';
 import '../expense_form/expense_form.dart';
 import '../trip_details/widgets/trip_list_items.dart';
 import 'insights_data.dart';
+import '../../widgets/expense_icon.dart';
 
 /// The expenses behind one category (or sub-category) in Insights, grouped
 /// by trip, newest first. Tapping one opens its details.
@@ -92,7 +93,7 @@ class InsightExpensesScreen extends ConsumerWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-            child: Icon(getExpenseIcon(head, subHead), color: color, size: 24),
+            child: Center(child: ExpenseIcon(head: head, subHead: subHead, color: color, size: 24)),
           ),
           const Gap(16),
           Expanded(

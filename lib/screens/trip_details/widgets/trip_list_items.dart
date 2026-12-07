@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../models/advance.dart';
 import '../../../models/expense.dart';
 import '../../dashboard/trip_card.dart' show formatInr, tripStatusColor;
+import '../../../widgets/expense_icon.dart';
 
 /// "Tue, 3 Dec" for list group headers.
 String formatDayHeader(DateTime d) => DateFormat('EEE, d MMM').format(d);
@@ -98,10 +99,13 @@ class DayHeader extends StatelessWidget {
 
 /// Category icon in a tonal circle.
 class _LeadingIcon extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+
+  /// An expense's category icon (custom SVG or built-in), instead of [icon].
+  final ({String head, String? subHead})? category;
   final Color color;
 
-  const _LeadingIcon({required this.icon, required this.color});
+  const _LeadingIcon({this.icon, this.category, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +116,10 @@ class _LeadingIcon extends StatelessWidget {
         color: color.withValues(alpha: 0.12),
         shape: BoxShape.circle,
       ),
-      child: Icon(icon, color: color, size: 20),
+      alignment: Alignment.center,
+      child: category != null
+          ? ExpenseIcon(head: category!.head, subHead: category!.subHead, color: color, size: 20)
+          : Icon(icon, color: color, size: 20),
     );
   }
 }
@@ -246,7 +253,7 @@ class ExpenseListItemWidget extends StatelessWidget {
         child: Row(
           children: [
             _LeadingIcon(
-              icon: getExpenseIcon(expense.head, expense.subHead),
+              category: (head: expense.head, subHead: expense.subHead),
               color: getExpenseHeadColor(expense.head),
             ),
             const Gap(12),

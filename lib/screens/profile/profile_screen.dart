@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/build_info.dart';
+import '../../core/constants/category_settings.dart';
 import '../../core/services/account_backup_service.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/services/biometric_service.dart';
@@ -17,6 +18,7 @@ import '../../providers/theme_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/app_update_dialog.dart';
 import 'backup_screen.dart';
+import 'categories_screen.dart';
 import 'manage_gemini_keys_dialog.dart';
 import 'profile_details_screen.dart';
 import 'settings_widgets.dart';
@@ -238,6 +240,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       subtitle: 'Fingerprint, face or PIN to open Expenza',
                       onTap: () => _toggleAppLock(!appLock),
                       trailing: CompactSwitch(value: appLock, onChanged: _toggleAppLock),
+                    ),
+                  ],
+                ),
+                SettingsSection(
+                  title: 'Expenses',
+                  children: [
+                    SettingsTile(
+                      icon: Icons.category_outlined,
+                      title: 'Categories',
+                      subtitle: CategoriesScreen.summary(ref.watch(categorySettingsProvider)),
+                      onTap: () => _open(const CategoriesScreen()),
                     ),
                   ],
                 ),

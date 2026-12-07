@@ -152,6 +152,8 @@ void main() {
     expect(find.text('Asha'), findsOneWidget);
     expect(find.text('EMP042 · Acme'), findsOneWidget);
     expect(find.text('Ready for reports'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('gemini-3.8-flash · Work key'), 200);
+    expect(tester.takeException(), isNull);
     expect(find.text('gemini-3.8-flash · Work key'), findsOneWidget);
   });
 

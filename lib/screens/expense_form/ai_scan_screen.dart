@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 
-import '../../core/constants/expense_constants.dart';
 import '../../core/services/error_handler.dart';
 import '../../core/services/pdf_import.dart';
 import '../../core/theme/app_design.dart';
@@ -18,6 +17,7 @@ import '../../providers/trip_provider.dart';
 import '../../services/gemini_service.dart';
 import '../dashboard/trip_card.dart' show formatInr, tripStatusColor;
 import 'expense_form.dart';
+import '../../core/constants/category_settings.dart';
 
 enum _StepState { pending, active, done, failed }
 
@@ -175,6 +175,8 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       // 2–3. Key, model and trip cities load quickly; then Gemini reads.
       var model = 'Gemini';
       var tripCities = const <String>[];
+      // Only categories turned on in Settings › Categories.
+      final categories = ref.read(categorySettingsProvider);
       // Gemini's own stages (an on-phone text check for single photos,
       // then text or images to Gemini) all show as one step.
       void onStage(AiScanStage stage) {
@@ -201,8 +203,8 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
         analysis = GeminiService().analyzeBill(
           apiKey: key.apiKey,
           imagePaths: images,
-          availableHeads: ExpenseConstants.heads,
-          availableSubHeads: ExpenseConstants.subHeads,
+          availableHeads: categories.enabledHeads(),
+          availableSubHeads: categories.enabledSubHeadMap,
           tripLocations: tripCities,
           modelName: model,
           onStage: onStage,
@@ -218,7 +220,12 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       }
 
       // 4. Clean up the answer and show what was found.
-      final normalized = GeminiService.normalizeResult(result, tripCities: tripCities);
+      final normalized = GeminiService.normalizeResult(
+        result,
+        tripCities: tripCities,
+        allowedHeads: categories.enabledHeads(),
+        allowedSubHeads: categories.enabledSubHeadMap,
+      );
       _set(() {
         _gemini.state = _StepState.done;
         _gemini.detail = 'Read with $model';

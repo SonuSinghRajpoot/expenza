@@ -12,6 +12,7 @@ import '../models/trip.dart';
 import '../providers/connectivity_provider.dart';
 import '../providers/gemini_provider.dart';
 import 'compact_switch.dart';
+import 'expense_icon.dart';
 
 /// What to do with files shared into the app.
 enum ShareAction { aiScan, addToExisting, manual }
@@ -409,9 +410,9 @@ class _ExistingExpensePickerState extends State<ExistingExpensePicker> {
             .where((e) => e.head == _head && e.subHead != null)
             .map((e) => e.subHead!));
 
-    Widget chip(String label, int count, bool selected, VoidCallback onTap, {IconData? icon}) {
+    Widget chip(String label, int count, bool selected, VoidCallback onTap, {Widget? icon}) {
       return FilterChip(
-        avatar: icon != null ? Icon(icon, size: 16) : null,
+        avatar: icon,
         label: Text('$label ($count)'),
         selected: selected,
         showCheckmark: false,
@@ -439,7 +440,7 @@ class _ExistingExpensePickerState extends State<ExistingExpensePicker> {
                     _head = _head == entry.key ? null : entry.key;
                     _subHead = null;
                   }),
-                  icon: getExpenseIcon(entry.key, null),
+                  icon: ExpenseIcon(head: entry.key, size: 16),
                 ),
             ],
           ),
@@ -459,7 +460,7 @@ class _ExistingExpensePickerState extends State<ExistingExpensePicker> {
                     () => setState(
                       () => _subHead = _subHead == entry.key ? null : entry.key,
                     ),
-                    icon: getExpenseIcon(_head!, entry.key),
+                    icon: ExpenseIcon(head: _head!, subHead: entry.key, size: 16),
                   ),
               ],
             ),
@@ -544,7 +545,7 @@ class _ExpenseRow extends StatelessWidget {
                 color: color.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
-              child: Icon(getExpenseIcon(e.head, e.subHead), color: color, size: 20),
+              child: Center(child: ExpenseIcon(head: e.head, subHead: e.subHead, color: color, size: 20)),
             ),
             const Gap(12),
             Expanded(

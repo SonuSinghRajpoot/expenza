@@ -9,6 +9,7 @@ import '../dashboard/trip_card.dart' show formatInr;
 import 'breakdown_chart.dart';
 import 'insight_expenses_screen.dart';
 import 'insights_data.dart';
+import '../../widgets/expense_icon.dart';
 
 /// One category's sub-categories as a donut chart, for the same trips and
 /// period as Insights. Tapping a sub-category lists its expenses.
@@ -65,7 +66,7 @@ class InsightSubHeadsScreen extends ConsumerWidget {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
-                      child: Icon(getExpenseIcon(head, null), color: color, size: 24),
+                      child: Center(child: ExpenseIcon(head: head, color: color, size: 24)),
                     ),
                     const Gap(16),
                     Expanded(
@@ -117,7 +118,8 @@ class InsightSubHeadsScreen extends ConsumerWidget {
                             amount: subs[i].amount,
                             count: subs[i].count,
                             color: colors[i],
-                            icon: getExpenseIcon(head, subs[i].name == otherSubHead ? null : subs[i].name),
+                            iconHead: head,
+                            iconSubHead: subs[i].name == otherSubHead ? null : subs[i].name,
                           ),
                       ],
                       onOpen: (i) => _openExpenses(context, subs[i].name),

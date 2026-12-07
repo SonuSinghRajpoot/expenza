@@ -16,6 +16,7 @@ import '../../models/trip.dart';
 import '../../providers/trip_provider.dart';
 import '../dashboard/trip_card.dart' show formatInr, tripStatusColor, tripStatusLabel, TripStatusPill;
 import '../profile/settings_widgets.dart';
+import '../../widgets/expense_icon.dart';
 
 bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
@@ -154,7 +155,7 @@ class _ExpenseDetailViewScreenState extends ConsumerState<ExpenseDetailViewScree
                   color: color.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(getExpenseIcon(e.head, e.subHead), color: color, size: 24),
+                child: Center(child: ExpenseIcon(head: e.head, subHead: e.subHead, color: color, size: 24)),
               ),
               const Gap(16),
               Expanded(

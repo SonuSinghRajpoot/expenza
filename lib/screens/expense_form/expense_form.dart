@@ -19,10 +19,11 @@ import '../../core/utils/permission_utils.dart';
 import '../../core/utils/indian_city_resolver.dart';
 import '../../core/utils/remark_builder.dart';
 import '../../core/services/pdf_import.dart';
-import '../../core/constants/expense_icons.dart';
 import 'widgets/image_viewer_dialog.dart';
 import '../../widgets/date_range_sheet.dart';
 import '../../widgets/compact_switch.dart';
+import '../../core/constants/category_settings.dart';
+import '../../widgets/expense_icon.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -152,6 +153,17 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       if (widget.initialSubHead != null) {
         _selectedSubHead = widget.initialSubHead;
       }
+    }
+
+    // A new expense never starts on a category turned off in Settings.
+    if (widget.expense == null) {
+      final categories = ref.read(categorySettingsProvider);
+      if (!categories.isHeadEnabled(_selectedHead)) {
+        _selectedHead = categories.enabledHeads().first;
+        _selectedSubHead = null;
+      }
+      final sub = _selectedSubHead;
+      if (sub != null && !categories.isSubHeadEnabled(_selectedHead, sub)) _selectedSubHead = null;
     }
 
     _amountController = TextEditingController(text: amountText);
@@ -826,13 +838,28 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   /// Head and sub-head as chips with their icons, one compact row each.
   Widget _buildCategorySection() {
     _keepSelectedChipsVisible();
-    final subHeads = ExpenseConstants.subHeads[_selectedHead] ?? const <String>[];
+    // Only what is turned on in Settings › Categories, plus what this expense
+    // already uses.
+    final categories = ref.watch(categorySettingsProvider);
+    final original = widget.expense;
+    final heads = [
+      for (final h in ExpenseConstants.heads)
+        if (categories.isHeadEnabled(h) || h == _selectedHead || h == original?.head) h,
+    ];
+    final subHeads = [
+      for (final s in ExpenseConstants.subHeads[_selectedHead] ?? const <String>[])
+        if (categories.isSubHeadEnabled(_selectedHead, s) ||
+            s == _selectedSubHead ||
+            (_selectedHead == original?.head && s == original?.subHead))
+          s,
+    ];
     final primary = Theme.of(context).colorScheme.primary;
 
     Widget chip({
       Key? key,
       required String label,
-      required IconData icon,
+      required String iconHead,
+      String? iconSubHead,
       required bool selected,
       required VoidCallback onSelected,
     }) {
@@ -843,7 +870,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         key: key,
         visualDensity: VisualDensity.compact,
         labelPadding: const EdgeInsets.only(left: 2, right: 6),
-        avatar: Icon(icon, size: 16, color: selected ? onPrimary : null),
+        avatar: ExpenseIcon(head: iconHead, subHead: iconSubHead, size: 16, color: selected ? onPrimary : null),
         label: Text(label),
         labelStyle: selected
             ? TextStyle(color: onPrimary, fontWeight: FontWeight.w600)
@@ -863,11 +890,11 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _chipRow([
-              for (final head in ExpenseConstants.heads)
+              for (final head in heads)
                 chip(
                   key: head == _selectedHead ? _selectedHeadChipKey : null,
                   label: head,
-                  icon: getExpenseIcon(head, null),
+                  iconHead: head,
                   selected: head == _selectedHead,
                   onSelected: () {
                     if (head != _selectedHead) _selectHead(head);
@@ -883,7 +910,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   chip(
                     key: sub == _selectedSubHead ? _selectedSubChipKey : null,
                     label: sub,
-                    icon: getExpenseIcon(_selectedHead, sub),
+                    iconHead: _selectedHead,
+                    iconSubHead: sub,
                     selected: sub == _selectedSubHead,
                     onSelected: () {
                       setState(() => _selectedSubHead = sub);

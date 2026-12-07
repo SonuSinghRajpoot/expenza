@@ -86,7 +86,10 @@ class SettingsSection extends StatelessWidget {
 /// One settings row: icon, title, current value, and a full-width tap
 /// target (at least 56 dp tall). Shows a chevron when it opens something.
 class SettingsTile extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+
+  /// Replaces [icon] when the row needs its own leading widget.
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Color? subtitleColor;
@@ -96,7 +99,8 @@ class SettingsTile extends StatelessWidget {
 
   const SettingsTile({
     super.key,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.title,
     this.subtitle,
     this.subtitleColor,
@@ -116,7 +120,7 @@ class SettingsTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
           child: Row(
             children: [
-              Icon(icon, size: 24, color: secondary),
+              leading ?? Icon(icon, size: 24, color: secondary),
               const Gap(16),
               Expanded(
                 child: Column(

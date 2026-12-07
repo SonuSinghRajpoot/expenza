@@ -90,9 +90,12 @@ class GeminiService {
         '$ocrText';
   }
 
-  static gai.Schema _buildResponseSchema(List<String> availableHeads) {
+  static gai.Schema _buildResponseSchema(
+    List<String> availableHeads,
+    Map<String, List<String>> availableSubHeads,
+  ) {
     final allSubHeads = <String>{};
-    for (final subs in ExpenseConstants.subHeads.values) {
+    for (final subs in availableSubHeads.values) {
       allSubHeads.addAll(subs);
     }
     return gai.Schema.object(
@@ -158,6 +161,8 @@ class GeminiService {
   static Map<String, dynamic> normalizeResult(
     Map<String, dynamic> raw, {
     List<String> tripCities = const [],
+    List<String>? allowedHeads,
+    Map<String, List<String>>? allowedSubHeads,
   }) {
     String? str(dynamic v) {
       final t = v?.toString().trim();
@@ -167,14 +172,14 @@ class GeminiService {
     final rawHead = str(raw['head']);
     final head = rawHead == null
         ? null
-        : ExpenseConstants.heads
+        : (allowedHeads ?? ExpenseConstants.heads)
               .where((h) => h.toLowerCase() == rawHead.toLowerCase())
               .firstOrNull;
 
     final rawSubHead = str(raw['subHead']);
     final subHead = (head == null || rawSubHead == null)
         ? null
-        : (ExpenseConstants.subHeads[head] ?? const <String>[])
+        : ((allowedSubHeads ?? ExpenseConstants.subHeads)[head] ?? const <String>[])
               .where((s) => s.toLowerCase() == rawSubHead.toLowerCase())
               .firstOrNull;
 
@@ -236,6 +241,7 @@ class GeminiService {
   static gai.GenerationConfig _generationConfig(
     String model,
     List<String> availableHeads,
+    Map<String, List<String>> availableSubHeads,
   ) {
     // Gemini 3 and newer (e.g. gemini-4-hydrogen).
     final major = int.tryParse(
@@ -248,7 +254,7 @@ class GeminiService {
       temperature: isGemini3 ? null : 0.0,
       topK: isGemini3 ? null : 1,
       responseMimeType: 'application/json',
-      responseSchema: _buildResponseSchema(availableHeads),
+      responseSchema: _buildResponseSchema(availableHeads, availableSubHeads),
     );
   }
 
@@ -288,7 +294,7 @@ class GeminiService {
       final model = gai.GenerativeModel(
         model: selectedModel,
         apiKey: apiKey,
-        generationConfig: _generationConfig(selectedModel, availableHeads),
+        generationConfig: _generationConfig(selectedModel, availableHeads, availableSubHeads),
       );
 
       final prompt = _buildTextPrompt(
@@ -329,7 +335,7 @@ class GeminiService {
       final model = gai.GenerativeModel(
         model: selectedModel,
         apiKey: apiKey,
-        generationConfig: _generationConfig(selectedModel, availableHeads),
+        generationConfig: _generationConfig(selectedModel, availableHeads, availableSubHeads),
       );
       // Support multi-page hotel folios and itinerary tickets up to 6 pages
       final toSend = imagePaths.take(6).toList();

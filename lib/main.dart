@@ -7,6 +7,7 @@ import 'core/services/export_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/theme_provider.dart';
 import 'screens/main_navigation_screen.dart';
+import 'core/constants/category_settings.dart';
 import 'widgets/biometric_lock_gate.dart';
 import 'widgets/sharing_listener.dart';
 
@@ -24,6 +25,8 @@ void main() async {
 
   await ExportNotificationService().initialize();
   final isLockEnabled = await BiometricService.isAppLockEnabled();
+  CategorySettingsNotifier.preloaded = await CategorySettingsNotifier.load();
+  categorySettingsListenable.value = CategorySettingsNotifier.preloaded!;
 
   runApp(
     ProviderScope(

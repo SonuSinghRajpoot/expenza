@@ -6,6 +6,7 @@ import 'package:gap/gap.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../dashboard/trip_card.dart' show formatInr;
+import '../../widgets/expense_icon.dart';
 
 /// One slice of a breakdown: a category or sub-category.
 class BreakdownItem {
@@ -13,14 +14,18 @@ class BreakdownItem {
   final double amount;
   final int count;
   final Color color;
-  final IconData icon;
+
+  /// Category whose icon (custom or built-in) the legend shows.
+  final String iconHead;
+  final String? iconSubHead;
 
   const BreakdownItem({
     required this.label,
     required this.amount,
     required this.count,
     required this.color,
-    required this.icon,
+    required this.iconHead,
+    this.iconSubHead,
   });
 }
 
@@ -372,7 +377,7 @@ class _LegendRow extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(color: item.color.withValues(alpha: 0.14), shape: BoxShape.circle),
-                child: Icon(item.icon, color: item.color, size: 18),
+                child: Center(child: ExpenseIcon(head: item.iconHead, subHead: item.iconSubHead, color: item.color, size: 18)),
               ),
               const Gap(12),
               Expanded(

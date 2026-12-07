@@ -250,7 +250,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             amount: h.amount,
             count: h.count,
             color: getExpenseHeadColor(h.head),
-            icon: getExpenseIcon(h.head, null),
+            iconHead: h.head,
           ),
       ],
       onOpen: (i) => Navigator.push(
