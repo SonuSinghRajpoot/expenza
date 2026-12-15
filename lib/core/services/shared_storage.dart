@@ -122,11 +122,11 @@ class SharedStorage {
     if (!kIsWeb && Platform.isAndroid) {
       try {
         final ok = await _channel.invokeMethod<bool>('openFile', {'path': path, 'mimeType': mimeType});
-        return ok ?? false;
+        if (ok == true) return true;
       } catch (e) {
         debugPrint('SharedStorage.open: $e');
-        return false;
       }
+      // Fallback for files in the app's own folders.
     }
     final r = await OpenFilex.open(path, type: mimeType);
     return r.type == ResultType.done;
