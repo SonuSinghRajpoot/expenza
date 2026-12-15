@@ -502,6 +502,9 @@ class AccountBackupService {
 
       // Active Model
       restoredModel = geminiMap['active_model'] as String?;
+      // Older backups record the old default (3.8 Flash) even when it was
+      // never picked; keep the current default for those.
+      if (restoredModel == GeminiRepository.previousDefault) restoredModel = null;
       if (restoredModel != null && restoredModel.isNotEmpty) {
         try {
           await GeminiRepository().setSelectedModel(restoredModel);

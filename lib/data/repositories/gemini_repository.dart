@@ -12,16 +12,24 @@ class GeminiRepository {
 
   /// Gemini models offered in Profile → Gemini AI (Google's current lineup,
   /// December 2026). Any other model name can still be entered by hand.
-  static const String defaultModel = 'gemini-3.8-flash';
+  /// Gemini 4 Hydrogen: Google's recommended model for new projects, and the
+  /// Gemini 4 model available on the free tier.
+  static const String defaultModel = 'gemini-4-hydrogen';
   static const List<String> presetModels = [
+    'gemini-4-hydrogen',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
-    'gemini-4-hydrogen',
   ];
+
+  /// The default before Gemini 4. A saved choice of it is moved to
+  /// [defaultModel] once, since most people never picked it themselves.
+  static const String previousDefault = 'gemini-3.8-flash';
+  static const String _movedToV4Key = 'gemini_default_moved_to_v4';
 
   /// Models Google has retired or redirects to a newer one. A saved choice of
   /// one of these is moved to [defaultModel] automatically.
   static const Set<String> retiredModels = {
+    'gemini-4-argon',
     'gemini-3.7-flash',
     'gemini-2.5-flash',
     'gemini-2.5-pro',
@@ -37,6 +45,11 @@ class GeminiRepository {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_modelKey);
     if (saved != null && saved.trim().isNotEmpty) {
+      if (saved.trim() == previousDefault && !(prefs.getBool(_movedToV4Key) ?? false)) {
+        await prefs.setBool(_movedToV4Key, true);
+        await prefs.setString(_modelKey, defaultModel);
+        return defaultModel;
+      }
       if (isRetired(saved)) {
         // Move users off a retired model so AI-Scan keeps working.
         await prefs.setString(_modelKey, defaultModel);
@@ -49,6 +62,7 @@ class GeminiRepository {
 
   Future<void> setSelectedModel(String model) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_movedToV4Key, true); // an explicit choice is kept
     await prefs.setString(_modelKey, model.trim());
     await AccountBackupService().syncAccountBackup(activeModel: model.trim());
   }

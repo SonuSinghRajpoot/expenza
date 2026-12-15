@@ -905,11 +905,11 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
   String _getModelDescription(String model) {
     switch (model) {
       case 'gemini-3.8-flash':
-        return 'Recommended: fast and accurate for receipts and invoices';
+        return 'Fast and accurate for receipts and invoices';
       case 'gemini-3.5-flash-lite':
         return 'Fastest and lowest cost; good for clear, simple bills';
       case 'gemini-4-hydrogen':
-        return 'Newest generation; best for difficult or multi-page documents';
+        return 'Recommended: newest generation, best for difficult or multi-page bills';
       default:
         return 'Custom Gemini model';
     }

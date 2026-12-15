@@ -10,16 +10,16 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('returns default model (gemini-3.8-flash) when no model is saved', () async {
+    test('returns default model (gemini-4-hydrogen) when no model is saved', () async {
       final repo = GeminiRepository();
       final model = await repo.getSelectedModel();
       expect(model, equals(GeminiRepository.defaultModel));
-      expect(model, equals('gemini-3.8-flash'));
+      expect(model, equals('gemini-4-hydrogen'));
     });
 
     test('preset models are the current Gemini lineup, with no retired ones', () {
       final presets = GeminiRepository.presetModels;
-      expect(presets, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']);
+      expect(presets, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']);
       for (final m in presets) {
         expect(GeminiRepository.isRetired(m), isFalse, reason: m);
       }
@@ -33,13 +33,22 @@ void main() {
     });
 
     test('a saved retired model is moved to the current default', () async {
-      for (final retired in ['gemini-3.7-flash', 'gemini-2.5-flash', 'gemini-2.5-pro']) {
+      for (final retired in ['gemini-3.7-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-4-argon']) {
         SharedPreferences.setMockInitialValues({'gemini_model_version': retired});
         final repo = GeminiRepository();
-        expect(await repo.getSelectedModel(), 'gemini-3.8-flash', reason: retired);
+        expect(await repo.getSelectedModel(), 'gemini-4-hydrogen', reason: retired);
         // and stays moved
-        expect(await repo.getSelectedModel(), 'gemini-3.8-flash');
+        expect(await repo.getSelectedModel(), 'gemini-4-hydrogen');
       }
+    });
+
+    test('the old default (3.8 Flash) moves to Gemini 4 once', () async {
+      SharedPreferences.setMockInitialValues({'gemini_model_version': 'gemini-3.8-flash'});
+      final repo = GeminiRepository();
+      expect(await repo.getSelectedModel(), 'gemini-4-hydrogen');
+      // Choosing 3.8 Flash again afterwards is kept.
+      await repo.setSelectedModel('gemini-3.8-flash');
+      expect(await repo.getSelectedModel(), 'gemini-3.8-flash');
     });
 
     test('can save and retrieve a custom/future model', () async {
