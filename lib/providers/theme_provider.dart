@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,3 +41,44 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
     }
   }
 }
+
+const String _wallpaperColorsKey = 'use_wallpaper_colors';
+
+/// Material You: take accent colours from the wallpaper (Android 12+)
+/// instead of the Expenza blue. Off by default.
+final wallpaperColorsProvider = NotifierProvider<WallpaperColorsNotifier, bool>(
+  WallpaperColorsNotifier.new,
+);
+
+class WallpaperColorsNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    _load();
+    return false;
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool(_wallpaperColorsKey) ?? false;
+    if (saved != state) state = saved;
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_wallpaperColorsKey, value);
+  }
+}
+
+/// The wallpaper's accent colour from Android 12+, or null where there is
+/// none (older Android, other platforms).
+final wallpaperAccentProvider = FutureProvider<Color?>((ref) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    final value = await const MethodChannel('com.fieldexpensemanager/app_update')
+        .invokeMethod<int>('wallpaperAccent');
+    return value == null ? null : Color(value);
+  } catch (_) {
+    return null;
+  }
+});

@@ -22,7 +22,9 @@ void main() async {
 
   // Google Sans Flex ships inside the app (assets/fonts); show its licence.
   LicenseRegistry.addLicense(() async* {
-    final license = await rootBundle.loadString('assets/fonts/OFL-GoogleSansFlex.txt');
+    final license = await rootBundle.loadString(
+      'assets/fonts/OFL-GoogleSansFlex.txt',
+    );
     yield LicenseEntryWithLineBreaks(['Google Sans Flex'], license);
   });
 
@@ -52,12 +54,23 @@ class FieldExpenseApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final useWallpaper = ref.watch(wallpaperColorsProvider);
+
+    final accent = useWallpaper
+        ? ref.watch(wallpaperAccentProvider).value
+        : null;
+    final lightDynamic = accent == null
+        ? null
+        : ColorScheme.fromSeed(seedColor: accent);
+    final darkDynamic = accent == null
+        ? null
+        : ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark);
 
     return MaterialApp(
       title: 'Expenza',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
+      theme: AppTheme.light(useWallpaper ? lightDynamic : null),
+      darkTheme: AppTheme.dark(useWallpaper ? darkDynamic : null),
       themeMode: themeMode,
       builder: (context, child) {
         final brightness = Theme.of(context).brightness;
@@ -67,9 +80,7 @@ class FieldExpenseApp extends ConsumerWidget {
         );
       },
       home: const SharingListener(
-        child: BiometricLockGate(
-          child: MainNavigationScreen(),
-        ),
+        child: BiometricLockGate(child: MainNavigationScreen()),
       ),
     );
   }

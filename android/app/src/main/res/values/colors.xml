@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="launch_bg_color">#F8FAFC</color>
+    <!-- Same dark tile as the launcher icon's background. -->
+    <color name="splash_icon_bg">#090D16</color>
 </resources>

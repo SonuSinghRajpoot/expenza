@@ -271,9 +271,9 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
         title: const Text('Gemini settings'),
         bottom: TabBar(
               controller: _tabController,
-              labelColor: AppDesign.primary,
+              labelColor: Theme.of(context).colorScheme.primary,
               unselectedLabelColor: AppDesign.textSecondary,
-              indicatorColor: AppDesign.primary,
+              indicatorColor: Theme.of(context).colorScheme.primary,
               indicatorSize: TabBarIndicatorSize.tab,
               tabs: const [
                 Tab(
@@ -464,7 +464,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
               ),
               TextButton.icon(
                 onPressed: () => setState(() => _isAddingKey = true),
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(Icons.add, size: 18),
                 label: const Text('Add Key'),
               ),
             ],
@@ -551,7 +551,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
                           ),
                           IconButton(
                             icon: const Icon(
-                              Icons.delete_outline_rounded,
+                              Icons.delete_outline,
                               color: Colors.redAccent,
                               size: 20,
                             ),

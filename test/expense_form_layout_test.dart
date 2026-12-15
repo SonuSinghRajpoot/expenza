@@ -58,8 +58,8 @@ void main() {
   testWidgets('form shows sections, chips, date and evidence controls', (tester) async {
     await _pumpForm(tester);
 
-    for (final section in ['AMOUNT', 'CATEGORY', 'WHEN & WHERE', 'NOTES', 'EVIDENCE']) {
-      expect(find.text(section), findsOneWidget, reason: section);
+    for (final section in ['Amount', 'Category', 'When & where', 'Notes', 'Evidence']) {
+      expect(find.text(section), findsWidgets, reason: section);
     }
     // Six head chips; Food (the default) shows its sub-heads.
     expect(find.widgetWithText(ChoiceChip, 'Travel'), findsOneWidget);

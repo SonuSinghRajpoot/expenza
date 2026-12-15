@@ -105,7 +105,7 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          Icons.broken_image,
+                          Icons.broken_image_outlined,
                           size: 64,
                           color: AppDesign.textTertiaryOf(context),
                         ),
@@ -139,7 +139,7 @@ class _ImageViewerDialogState extends State<ImageViewerDialog> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Icon(
-                          Icons.broken_image,
+                          Icons.broken_image_outlined,
                           size: 64,
                           color: AppDesign.textTertiaryOf(context),
                         ),

@@ -23,6 +23,7 @@ import '../../widgets/date_range_sheet.dart';
 import '../../widgets/compact_switch.dart';
 import '../../core/constants/category_settings.dart';
 import '../../widgets/expense_icon.dart';
+import '../../core/utils/ui_feedback.dart';
 
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final int tripId;
@@ -1006,13 +1007,13 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
+      // Material 3 section label: sentence case in the primary colour,
+      // like Settings and Insights.
       child: Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: AppDesign.textSecondaryOf(context),
-          letterSpacing: 1.2,
+        title,
+        style: AppTextStyles.bodyMediumOf(context).copyWith(
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.primary,
         ),
       ),
     );
@@ -1096,44 +1097,19 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     });
   }
 
+  /// Deletes at once and offers Undo (no confirmation dialog).
   Future<void> _deleteExpense() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete expense?'),
-        content: const Text(
-          'Are you sure you want to delete this expense? This action cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && mounted) {
-      try {
-        await ref
-            .read(expensesProvider(widget.tripId).notifier)
-            .deleteExpense(widget.expense!.id!);
-        if (mounted) {
-          _allowPop = true;
-          Navigator.pop(context); // Close form
-        }
-      } catch (e) {
-        if (mounted) {
-          ErrorHandler.showError(context, e);
-        }
-      }
+    final expense = widget.expense!;
+    final notifier = ref.read(expensesProvider(widget.tripId).notifier);
+    try {
+      await notifier.deleteExpense(expense.id!);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      _allowPop = true;
+      Navigator.pop(context); // Close form
+      UiFeedback.undo(messenger, 'Expense deleted', () => notifier.restoreExpenses([expense]));
+    } catch (e) {
+      if (mounted) ErrorHandler.showError(context, e);
     }
   }
 
@@ -1508,7 +1484,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                       color: AppDesign.error.withValues(alpha: 0.1),
                       child: Center(
                         child: Icon(
-                          Icons.picture_as_pdf,
+                          Icons.picture_as_pdf_outlined,
                           size: 32,
                           color: AppDesign.error,
                         ),
@@ -1522,7 +1498,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.broken_image, size: 32, color: AppDesign.textTertiaryOf(context)),
+                              Icon(Icons.broken_image_outlined, size: 32, color: AppDesign.textTertiaryOf(context)),
                               const Gap(4),
                               Text(
                                 'No longer available',
@@ -1541,7 +1517,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                               width: 128,
                               height: 168,
                               color: AppDesign.surfaceElevatedOf(context),
-                              child: Icon(Icons.broken_image, size: 32, color: AppDesign.textTertiaryOf(context)),
+                              child: Icon(Icons.broken_image_outlined, size: 32, color: AppDesign.textTertiaryOf(context)),
                             );
                           },
                         ),
@@ -1629,7 +1605,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.picture_as_pdf,
+                              Icons.picture_as_pdf_outlined,
                               size: 64,
                               color: AppDesign.error,
                             ),
@@ -1659,7 +1635,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.broken_image, size: 64, color: AppDesign.textTertiaryOf(context)),
+                            Icon(Icons.broken_image_outlined, size: 64, color: AppDesign.textTertiaryOf(context)),
                             const Gap(12),
                             Text(
                               'Image no longer available',

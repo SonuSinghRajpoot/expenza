@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:field_expense_manager/data/repositories/trip_repository.dart';
 import 'package:field_expense_manager/models/advance.dart';
 import 'package:field_expense_manager/models/expense.dart';
+import 'package:field_expense_manager/models/gemini_key.dart';
+import 'package:field_expense_manager/providers/gemini_provider.dart';
 import 'package:field_expense_manager/models/trip.dart';
 import 'package:field_expense_manager/models/user_profile.dart';
 import 'package:field_expense_manager/providers/trip_provider.dart';
@@ -26,6 +29,24 @@ class _Advances extends AdvancesNotifier {
   _Advances(super.tripId);
   @override
   Future<List<Advance>> build() async => _advances;
+}
+
+/// Keeps deletes and restores in [_expenses], like the database would.
+class _Repo extends TripRepository {
+  @override
+  Future<List<Expense>> getExpenses(int tripId, {int? limit, int? offset}) async => List.of(_expenses);
+
+  @override
+  Future<void> deleteExpenses(List<int> ids) async => _expenses = _expenses.where((e) => !ids.contains(e.id)).toList();
+
+  @override
+  Future<void> restoreExpenses(List<Expense> list) async =>
+      _expenses = [..._expenses, ...list]..sort((a, b) => a.id!.compareTo(b.id!));
+}
+
+class _NoKeys extends GeminiKeysNotifier {
+  @override
+  Future<List<GeminiKey>> build() async => const [];
 }
 
 class _Profile extends UserProfileNotifier {
@@ -68,6 +89,8 @@ Future<void> _pump(WidgetTester tester, Trip trip, {double textScale = 1.0}) asy
       expensesProvider(1).overrideWith(() => _Expenses(1)),
       advancesProvider(1).overrideWith(() => _Advances(1)),
       userProfileProvider.overrideWith(_Profile.new),
+      tripRepositoryProvider.overrideWithValue(_Repo()),
+      geminiKeysProvider.overrideWith(_NoKeys.new),
     ],
     child: MaterialApp(
       theme: ThemeData(useMaterial3: true),
@@ -184,5 +207,84 @@ void main() {
     ];
     await _pump(tester, _trip('In-process'), textScale: 1.5);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('swipe deletes an expense at once, with Undo', (tester) async {
+    await _pump(tester, _trip('Active'));
+    await tester.drag(find.text('Cab'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Cab'), findsNothing);
+    expect(_expenses.map((e) => e.id), [1, 3]);
+    expect(find.text('Expense deleted'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(_expenses.map((e) => e.id), [1, 2, 3]);
+    expect(find.text('Cab'), findsOneWidget);
+  });
+
+  testWidgets('long-press selects; the top bar selects all and deletes with Undo', (tester) async {
+    await _pump(tester, _trip('Active'));
+    await tester.longPress(find.text('Cab'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.text('Add expense'), findsNothing); // FAB hidden while selecting
+    await tester.tap(find.text('Lunch').first); // tap adds to the selection
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.byTooltip('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 selected'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(_expenses, isEmpty);
+    expect(find.text('3 expenses deleted'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(_expenses.length, 3);
+  });
+
+  testWidgets('back clears the selection instead of leaving', (tester) async {
+    await _pump(tester, _trip('Active'));
+    await tester.longPress(find.text('Cab'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsNothing);
+    expect(find.text('Add expense'), findsOneWidget);
+  });
+
+  testWidgets('Reorder expenses shows drag handles until Done', (tester) async {
+    await _pump(tester, _trip('Active'));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reorder expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Drag to reorder'), findsOneWidget);
+    expect(find.byIcon(Icons.drag_handle), findsNWidgets(3));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle), findsNothing);
+  });
+
+  testWidgets('Add expense opens the FAB menu', (tester) async {
+    await _pump(tester, _trip('Active'));
+    await tester.tap(find.byTooltip('Add expense'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan bill'), findsOneWidget);
+    expect(find.text('Upload PDF'), findsOneWidget);
+    expect(find.text('Enter manually'), findsOneWidget);
+    // No Gemini key: the AI items are greyed out and say why.
+    expect(find.textContaining('Gemini API key'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan bill'), findsNothing);
+  });
+
+  testWidgets('settled trip: no swipe or selection', (tester) async {
+    await _pump(tester, _trip('Settled'));
+    await tester.longPress(find.text('Cab'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsNothing);
+    expect(find.byType(Dismissible), findsNothing);
   });
 }

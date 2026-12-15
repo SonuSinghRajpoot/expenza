@@ -215,7 +215,7 @@ class _ShareActionTile extends StatelessWidget {
         ),
       ),
       subtitle: Text(subtitle, style: AppTextStyles.captionOf(context)),
-      trailing: enabled ? const Icon(Icons.chevron_right_rounded) : null,
+      trailing: enabled ? const Icon(Icons.chevron_right) : null,
       onTap: enabled ? () => Navigator.pop(context, action) : null,
     );
   }
@@ -361,7 +361,7 @@ class _ExistingExpensePickerState extends State<ExistingExpensePicker> {
               if (widget.expenses.isNotEmpty)
                 TextButton.icon(
                   onPressed: () => setState(() => _filtersOpen = !_filtersOpen),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  icon: const Icon(Icons.tune_outlined, size: 18),
                   label: Text(_activeFilterCount == 0
                       ? 'Filters'
                       : 'Filters ($_activeFilterCount)'),
@@ -499,10 +499,10 @@ class _GroupHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
       child: Text(
-        label.toUpperCase(),
-        style: AppTextStyles.captionOf(context).copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.0,
+        label,
+        style: AppTextStyles.bodyMediumOf(context).copyWith(
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.primary,
         ),
       ),
     );
@@ -599,7 +599,7 @@ class _ExpenseRow extends StatelessWidget {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.attach_file_rounded,
+                          Icon(Icons.attach_file_outlined,
                               size: 14, color: AppDesign.textTertiaryOf(context)),
                           Text('$bills', style: AppTextStyles.captionOf(context)),
                         ],

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'app_design.dart';
@@ -11,6 +12,18 @@ class AppTheme {
   /// track colour in this palette and made the thumb invisible. Use an
   /// explicit mid-grey thumb and outline when off, and a white thumb on the
   /// primary track when on, so both states are clearly visible.
+  /// Android: predictive back (the previous screen peeks in during a back
+  /// swipe). Other platforms keep Flutter's defaults.
+  static const _pageTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+    },
+  );
+
   static SwitchThemeData _switchTheme(
     ColorScheme scheme, {
     required Color offThumb,
@@ -97,8 +110,31 @@ class AppTheme {
     );
   }
 
-  static ThemeData get lightTheme {
-    const colorScheme = ColorScheme(
+  static ColorScheme _withWallpaper(ColorScheme base, ColorScheme? w) {
+    if (w == null) return base;
+    return base.copyWith(
+      primary: w.primary,
+      onPrimary: w.onPrimary,
+      primaryContainer: w.primaryContainer,
+      onPrimaryContainer: w.onPrimaryContainer,
+      secondary: w.secondary,
+      onSecondary: w.onSecondary,
+      secondaryContainer: w.secondaryContainer,
+      onSecondaryContainer: w.onSecondaryContainer,
+      tertiary: w.tertiary,
+      onTertiary: w.onTertiary,
+      tertiaryContainer: w.tertiaryContainer,
+      onTertiaryContainer: w.onTertiaryContainer,
+      inversePrimary: w.inversePrimary,
+    );
+  }
+
+  static ThemeData get lightTheme => light();
+
+  /// [wallpaper]: Android's wallpaper colours (Material You). Only the
+  /// accent roles are taken from it; surfaces and text stay neutral.
+  static ThemeData light([ColorScheme? wallpaper]) {
+    final colorScheme = _withWallpaper(const ColorScheme(
       brightness: Brightness.light,
       primary: AppDesign.primary,
       onPrimary: Colors.white,
@@ -127,7 +163,7 @@ class AppTheme {
       inverseSurface: Color(0xFF1E293B),
       onInverseSurface: Color(0xFFF1F5F9),
       inversePrimary: Color(0xFF93C5FD),
-    );
+    ), wallpaper);
 
     return ThemeData(
       useMaterial3: true,
@@ -160,6 +196,11 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: AppDesign.textPrimary),
       ),
+      pageTransitionsTheme: _pageTransitions,
+      // Current Material 3 progress indicators: rounded ends, a gap
+      // between track and indicator, and a stop dot on linear bars.
+      // ignore: deprecated_member_use
+      progressIndicatorTheme: const ProgressIndicatorThemeData(year2023: false),
       cardTheme: CardThemeData(
         elevation: 0,
         color: AppDesign.surfaceElevated,
@@ -169,7 +210,7 @@ class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppDesign.primary,
+        backgroundColor: colorScheme.primary,
         foregroundColor: Colors.white,
         elevation: 4,
         shape: RoundedRectangleBorder(
@@ -194,8 +235,10 @@ class AppTheme {
   }
 
   /// Dark Theme Configuration (Standard Material 3 Neutral Charcoal)
-  static ThemeData get darkTheme {
-    const colorScheme = ColorScheme(
+  static ThemeData get darkTheme => dark();
+
+  static ThemeData dark([ColorScheme? wallpaper]) {
+    final colorScheme = _withWallpaper(const ColorScheme(
       brightness: Brightness.dark,
       primary: AppDesign.primaryDark,
       onPrimary: Colors.white,
@@ -222,7 +265,7 @@ class AppTheme {
       inverseSurface: Color(0xFFE5E7EB),
       onInverseSurface: Color(0xFF1E1E1E),
       inversePrimary: AppDesign.primary,
-    );
+    ), wallpaper);
 
     return ThemeData(
       useMaterial3: true,
@@ -255,6 +298,11 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: AppDesign.darkTextPrimary),
       ),
+      pageTransitionsTheme: _pageTransitions,
+      // Current Material 3 progress indicators: rounded ends, a gap
+      // between track and indicator, and a stop dot on linear bars.
+      // ignore: deprecated_member_use
+      progressIndicatorTheme: const ProgressIndicatorThemeData(year2023: false),
       cardTheme: CardThemeData(
         elevation: 0,
         color: AppDesign.darkSurfaceElevated,
@@ -264,7 +312,7 @@ class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppDesign.primaryDark,
+        backgroundColor: colorScheme.primary,
         foregroundColor: Colors.white,
         elevation: 4,
         shape: RoundedRectangleBorder(

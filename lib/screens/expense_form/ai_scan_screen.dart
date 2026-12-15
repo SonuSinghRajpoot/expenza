@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 
+import '../../core/utils/ui_feedback.dart';
 import '../../core/services/error_handler.dart';
 import '../../core/services/pdf_import.dart';
 import '../../core/theme/app_design.dart';
@@ -237,6 +238,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
         _fill.state = _StepState.done;
         _fill.detail = _summary(normalized);
         _finished = true;
+        UiFeedback.success();
       });
       await Future.delayed(const Duration(milliseconds: 900));
       if (!mounted || run != _run || _leaving) return;
@@ -593,7 +595,7 @@ class _BillScanPreviewState extends State<_BillScanPreview> with SingleTickerPro
                             width: 64,
                             height: 64,
                             decoration: BoxDecoration(color: green, shape: BoxShape.circle),
-                            child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+                            child: const Icon(Icons.check, color: Colors.white, size: 40),
                           ),
                         ),
                       ),
@@ -659,12 +661,12 @@ class _StepRow extends StatelessWidget {
       _StepState.done => Container(
         key: const ValueKey('done'),
         decoration: BoxDecoration(color: green, shape: BoxShape.circle),
-        child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
+        child: const Icon(Icons.check, size: 18, color: Colors.white),
       ),
       _StepState.failed => Container(
         key: const ValueKey('failed'),
         decoration: BoxDecoration(color: error, shape: BoxShape.circle),
-        child: const Icon(Icons.close_rounded, size: 18, color: Colors.white),
+        child: const Icon(Icons.close, size: 18, color: Colors.white),
       ),
     };
 

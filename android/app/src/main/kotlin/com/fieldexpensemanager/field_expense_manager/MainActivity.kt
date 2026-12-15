@@ -88,6 +88,14 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, APP_UPDATE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getSupportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                // Material You: the wallpaper's main accent colour (Android 12+).
+                "wallpaperAccent" -> result.success(
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        getColor(android.R.color.system_accent1_500)
+                    } else {
+                        null
+                    },
+                )
                 else -> result.notImplemented()
             }
         }

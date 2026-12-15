@@ -148,7 +148,7 @@ class _AddRow extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(color: primary.withValues(alpha: 0.10), shape: BoxShape.circle),
-                  child: Icon(Icons.add_rounded, size: 20, color: primary),
+                  child: Icon(Icons.add, size: 20, color: primary),
                 ),
                 const Gap(16),
                 Expanded(
@@ -265,7 +265,7 @@ class _NameDialogState extends State<_NameDialog> {
                               ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3)
                               : null,
                         ),
-                        child: c == _color ? const Icon(Icons.check_rounded, size: 18, color: Colors.white) : null,
+                        child: c == _color ? const Icon(Icons.check, size: 18, color: Colors.white) : null,
                       ),
                     ),
                   ),
@@ -378,7 +378,7 @@ class _HeadRow extends ConsumerWidget {
                     _change(context, () => ref.read(categorySettingsProvider.notifier).setHeadEnabled(head, v)),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: AppDesign.textTertiaryOf(context)),
+            Icon(Icons.chevron_right, color: AppDesign.textTertiaryOf(context)),
           ],
         ),
       ),
@@ -691,7 +691,7 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: _paste,
-                icon: const Icon(Icons.content_paste_rounded, size: 18),
+                icon: const Icon(Icons.content_paste_outlined, size: 18),
                 label: const Text('Paste from clipboard'),
               ),
             ),
@@ -715,7 +715,7 @@ class _SvgIconSheetState extends ConsumerState<_SvgIconSheet> {
                 child: TextButton.icon(
                   style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
                   onPressed: _saving ? null : _delete,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  icon: const Icon(Icons.delete_outline, size: 18),
                   label: const Text('Delete sub-category'),
                 ),
               ),

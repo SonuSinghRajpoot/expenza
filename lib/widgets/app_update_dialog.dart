@@ -405,7 +405,7 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
     return PopScope(
       canPop: false,
       child: AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+        icon: const Icon(Icons.warning_amber_outlined, color: Colors.orange),
         title: const Text('Back up your reports first'),
         content: SizedBox(
           width: double.maxFinite,

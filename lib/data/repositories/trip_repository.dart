@@ -135,6 +135,64 @@ class TripRepository {
     await db.delete('expenses', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Moves expenses to another trip, keeping their ids. Each is placed by
+  /// date in the target trip's order.
+  Future<void> moveExpenses(List<Expense> expenses, int targetTripId) async {
+    for (final e in expenses) {
+      await deleteExpense(e.id!);
+      await createExpense(e.copyWith(tripId: targetTripId));
+    }
+  }
+
+  /// Every expense in every trip, newest first (for search).
+  Future<List<Expense>> getAllExpenses() async {
+    if (kIsWeb) {
+      await _ensureInitialized();
+      return List<Expense>.from(_mockExpenses)..sort((a, b) => b.startDate.compareTo(a.startDate));
+    }
+    final db = await _dbHelper.database;
+    final maps = await db.query('expenses', orderBy: 'start_date DESC');
+    return maps.map(Expense.fromMap).toList();
+  }
+
+  /// Deletes several expenses at once.
+  Future<void> deleteExpenses(List<int> ids) async {
+    if (ids.isEmpty) return;
+    if (kIsWeb) {
+      await _ensureInitialized();
+      _mockExpenses.removeWhere((e) => ids.contains(e.id));
+      await _saveMockData();
+      return;
+    }
+    final db = await _dbHelper.database;
+    await db.delete(
+      'expenses',
+      where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+      whereArgs: ids,
+    );
+  }
+
+  /// Puts deleted expenses back exactly as they were (same id and order),
+  /// for Undo.
+  Future<void> restoreExpenses(List<Expense> expenses) async {
+    if (expenses.isEmpty) return;
+    if (kIsWeb) {
+      await _ensureInitialized();
+      for (final e in expenses) {
+        _mockExpenses.removeWhere((m) => m.id == e.id);
+        _mockExpenses.add(e);
+      }
+      await _saveMockData();
+      return;
+    }
+    final db = await _dbHelper.database;
+    final batch = db.batch();
+    for (final e in expenses) {
+      batch.insert('expenses', e.toMap());
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> updateExpense(Expense expense) async {
     if (kIsWeb) {
       await _ensureInitialized();
@@ -545,6 +603,19 @@ class TripRepository {
     }
     final db = await _dbHelper.database;
     await db.delete('advances', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Puts a deleted advance back (same id), for Undo.
+  Future<void> restoreAdvance(Advance advance) async {
+    if (kIsWeb) {
+      await _ensureInitialized();
+      _mockAdvances.removeWhere((a) => a.id == advance.id);
+      _mockAdvances.add(advance);
+      await _saveMockData();
+      return;
+    }
+    final db = await _dbHelper.database;
+    await db.insert('advances', advance.toMap());
   }
 
   Future<void> updateAdvance(Advance advance) async {

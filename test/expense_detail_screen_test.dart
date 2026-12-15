@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:field_expense_manager/data/repositories/trip_repository.dart';
 import 'package:field_expense_manager/models/expense.dart';
+import 'package:field_expense_manager/providers/trip_provider.dart';
 import 'package:field_expense_manager/models/trip.dart';
 import 'package:field_expense_manager/screens/expense_form/expense_detail_view.dart';
 
@@ -41,12 +43,13 @@ Expense _expense({
       createdAt: DateTime(2026, 12, 1, 16, 15),
     );
 
-Future<List<Object?>> _pump(WidgetTester tester, Expense e, Trip trip, {double textScale = 1.0}) async {
+Future<List<Object?>> _pump(WidgetTester tester, Expense e, Trip trip, {double textScale = 1.0, TripRepository? repo}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final popped = <Object?>[];
   await tester.pumpWidget(ProviderScope(
+    overrides: [if (repo != null) tripRepositoryProvider.overrideWithValue(repo)],
     child: MaterialApp(
       theme: ThemeData(useMaterial3: true),
       home: MediaQuery(
@@ -111,17 +114,19 @@ void main() {
     expect(find.byTooltip('More options'), findsNothing);
   });
 
-  testWidgets('delete asks for confirmation', (tester) async {
-    await _pump(tester, _expense(), _trip('Active'));
+  testWidgets('delete removes at once and offers Undo', (tester) async {
+    final repo = _FakeRepo([_expense()]);
+    await _pump(tester, _expense(), _trip('Active'), repo: repo);
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete expense'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete expense?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
     expect(find.text('Delete expense?'), findsNothing);
-    expect(find.text('₹1,250'), findsOneWidget);
+    expect(repo.expenses, isEmpty);
+    expect(find.text('Expense deleted'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(repo.expenses.map((e) => e.id), [5]);
   });
 
   testWidgets('missing bill files are flagged and open the viewer', (tester) async {
@@ -148,4 +153,20 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+}
+
+/// In-memory repository for the expense calls the screen makes.
+class _FakeRepo extends TripRepository {
+  _FakeRepo(this.expenses);
+  final List<Expense> expenses;
+
+  @override
+  Future<List<Expense>> getExpenses(int tripId, {int? limit, int? offset}) async =>
+      expenses.where((e) => e.tripId == tripId).toList();
+
+  @override
+  Future<void> deleteExpense(int id) async => expenses.removeWhere((e) => e.id == id);
+
+  @override
+  Future<void> restoreExpenses(List<Expense> list) async => expenses.addAll(list);
 }

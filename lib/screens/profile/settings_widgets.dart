@@ -150,7 +150,7 @@ class SettingsTile extends StatelessWidget {
               ),
               if (trailing != null) ...[const Gap(8), trailing!],
               if (trailing == null && onTap != null && showChevron)
-                Icon(Icons.chevron_right_rounded, color: AppDesign.textTertiaryOf(context)),
+                Icon(Icons.chevron_right, color: AppDesign.textTertiaryOf(context)),
             ],
           ),
         ),

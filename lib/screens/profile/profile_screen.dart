@@ -179,6 +179,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final profile = ref.watch(userProfileProvider).value;
     final themeMode = ref.watch(themeModeProvider);
+    final wallpaperColors = ref.watch(wallpaperColorsProvider);
     final appLock = ref.watch(appLockEnabledProvider);
     final keyAsync = ref.watch(activeGeminiKeyProvider);
     final model = ref.watch(geminiModelProvider).value ?? GeminiRepository.defaultModel;
@@ -233,6 +234,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       subtitle: _themeLabel(themeMode),
                       onTap: () => _pickTheme(themeMode),
                       showChevron: false,
+                    ),
+                    if (ref.watch(wallpaperAccentProvider).value != null)
+                    SettingsTile(
+                      icon: Icons.palette_outlined,
+                      title: 'Wallpaper colours',
+                      subtitle: wallpaperColors
+                          ? 'Colours follow your wallpaper'
+                          : 'Expenza blue',
+                      onTap: () => ref.read(wallpaperColorsProvider.notifier).set(!wallpaperColors),
+                      trailing: CompactSwitch(
+                        value: wallpaperColors,
+                        onChanged: (v) => ref.read(wallpaperColorsProvider.notifier).set(v),
+                      ),
                     ),
                     SettingsTile(
                       icon: Icons.lock_outline,
@@ -456,7 +470,7 @@ class _ProfileCard extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right_rounded, color: AppDesign.textTertiaryOf(context)),
+          Icon(Icons.chevron_right, color: AppDesign.textTertiaryOf(context)),
         ],
       ),
     );

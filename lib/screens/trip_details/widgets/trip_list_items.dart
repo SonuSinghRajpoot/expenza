@@ -13,13 +13,17 @@ import '../../../widgets/expense_icon.dart';
 /// "Tue, 3 Dec" for list group headers.
 String formatDayHeader(DateTime d) => DateFormat('EEE, d MMM').format(d);
 
-/// One row of an outlined list card. Consecutive rows with [isFirst] /
-/// [isLast] set form a single card with rounded ends and inset dividers,
-/// while each row stays its own widget (so it can still be dragged).
+/// One row of a grouped list, drawn as its own filled tile (Material 3
+/// Expressive, as in Gmail): small gaps between rows, large corners at the
+/// ends of a group and small ones inside it.
 class ListCardSegment extends StatelessWidget {
   final bool isFirst;
   final bool isLast;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// Selected in multi-select: tinted with the primary container colour.
+  final bool selected;
   final Widget child;
 
   const ListCardSegment({
@@ -28,51 +32,34 @@ class ListCardSegment extends StatelessWidget {
     required this.isLast,
     required this.child,
     this.onTap,
+    this.onLongPress,
+    this.selected = false,
   });
 
-  static const double _radius = 16;
+  static const double outerRadius = 20;
+  static const double innerRadius = 4;
+
+  /// Corner shape for a row at this position in its group.
+  static BorderRadius radiusFor({required bool isFirst, required bool isLast}) => BorderRadius.vertical(
+        top: Radius.circular(isFirst ? outerRadius : innerRadius),
+        bottom: Radius.circular(isLast ? outerRadius : innerRadius),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final border = AppDesign.borderOf(context);
-    final radius = BorderRadius.vertical(
-      top: Radius.circular(isFirst ? _radius : 0),
-      bottom: Radius.circular(isLast ? _radius : 0),
-    );
-    return ClipRRect(
-      borderRadius: radius,
-      child: Stack(
-        children: [
-          // A fully rounded outlined box that extends past this row where
-          // the card continues; clipping leaves just this row's part.
-          Positioned(
-            left: 0,
-            right: 0,
-            top: isFirst ? 0 : -_radius * 2,
-            bottom: isLast ? 0 : -_radius * 2,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppDesign.surfaceElevatedOf(context),
-                borderRadius: BorderRadius.circular(_radius),
-                border: Border.all(color: border),
-              ),
-            ),
-          ),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  child,
-                  if (!isLast)
-                    Divider(height: 1, thickness: 1, indent: 68, color: border),
-                ],
-              ),
-            ),
-          ),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+    final radius = radiusFor(isFirst: isFirst, isLast: isLast);
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 2),
+      child: Material(
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: child,
+        ),
       ),
     );
   }
@@ -101,25 +88,41 @@ class DayHeader extends StatelessWidget {
 class _LeadingIcon extends StatelessWidget {
   final IconData? icon;
 
+  /// Shows a check mark instead of the icon (multi-select).
+  final bool selected;
+
+  /// Tapping the icon selects the row, as in Gmail.
+  final VoidCallback? onTap;
+
   /// An expense's category icon (custom SVG or built-in), instead of [icon].
   final ({String head, String? subHead})? category;
   final Color color;
 
-  const _LeadingIcon({this.icon, this.category, required this.color});
+  const _LeadingIcon({this.icon, this.category, required this.color, this.selected = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final scheme = Theme.of(context).colorScheme;
+    final circle = AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: selected ? scheme.primary : color.withValues(alpha: 0.12),
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
-      child: category != null
-          ? ExpenseIcon(head: category!.head, subHead: category!.subHead, color: color, size: 20)
-          : Icon(icon, color: color, size: 20),
+      child: selected
+          ? Icon(Icons.check, color: scheme.onPrimary, size: 22)
+          : category != null
+              ? ExpenseIcon(head: category!.head, subHead: category!.subHead, color: color, size: 20)
+              : Icon(icon, color: color, size: 20),
+    );
+    if (onTap == null) return circle;
+    return Semantics(
+      button: true,
+      label: selected ? 'Deselect' : 'Select',
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: circle),
     );
   }
 }
@@ -171,7 +174,7 @@ class BillAttachedIcon extends StatelessWidget {
             border: Border.all(color: muted, width: 1),
           ),
           alignment: Alignment.bottomCenter,
-          child: Icon(Icons.landscape_rounded, size: 6.6, color: muted),
+          child: Icon(Icons.landscape_outlined, size: 6.6, color: muted),
         );
 
     // Back tiles first, front (upright) tile last.
@@ -218,6 +221,17 @@ class ExpenseListItemWidget extends StatelessWidget {
   /// Puts the date in front of the location, for lists not grouped by day.
   final bool showDate;
 
+  /// Multi-select: long-press a row, or tap its icon, to select it.
+  final VoidCallback? onLongPress;
+  final VoidCallback? onIconTap;
+  final bool selected;
+
+  /// Shown at the end of the row, e.g. a drag handle while reordering.
+  final Widget? trailing;
+
+  /// Extra line under the title, e.g. the trip name in search results.
+  final String? context2;
+
   const ExpenseListItemWidget({
     super.key,
     required this.expense,
@@ -226,6 +240,11 @@ class ExpenseListItemWidget extends StatelessWidget {
     this.isLast = true,
     this.header,
     this.showDate = false,
+    this.onLongPress,
+    this.onIconTap,
+    this.selected = false,
+    this.trailing,
+    this.context2,
   });
 
   @override
@@ -248,13 +267,17 @@ class ExpenseListItemWidget extends StatelessWidget {
       isFirst: isFirst,
       isLast: isLast,
       onTap: onTap,
+      onLongPress: onLongPress,
+      selected: selected,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: EdgeInsets.fromLTRB(16, 12, trailing == null ? 16 : 4, 12),
         child: Row(
           children: [
             _LeadingIcon(
               category: (head: expense.head, subHead: expense.subHead),
               color: getExpenseHeadColor(expense.head),
+              selected: selected,
+              onTap: onIconTap,
             ),
             const Gap(12),
             Expanded(
@@ -271,6 +294,13 @@ class ExpenseListItemWidget extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (context2 != null && context2!.isNotEmpty)
+                    Text(
+                      context2!,
+                      style: secondaryStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   if (place.isNotEmpty || multiDay || showDate)
                     Text(
                       [
@@ -311,6 +341,7 @@ class ExpenseListItemWidget extends StatelessWidget {
                     : const NoBillChip(),
               ],
             ),
+            ?trailing,
           ],
         ),
       ),

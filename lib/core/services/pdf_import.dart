@@ -89,7 +89,7 @@ class PdfImport {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+          icon: const Icon(Icons.warning_amber_outlined, color: Colors.orange),
           title: const Text('Large PDF'),
           content: Text(
             '"$name" has $pageCount pages. Each page is added as an image, and '

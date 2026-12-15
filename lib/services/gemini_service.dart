@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_generative_ai/google_generative_ai.dart' as gai;
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
@@ -11,6 +10,7 @@ import '../core/utils/image_utils.dart';
 import '../core/utils/indian_city_resolver.dart';
 import '../core/utils/ocr_service.dart';
 import '../data/repositories/gemini_repository.dart';
+import 'gemini_client.dart';
 
 class GeminiService {
   static const String _cityRules =
@@ -90,7 +90,7 @@ class GeminiService {
         '$ocrText';
   }
 
-  static gai.Schema _buildResponseSchema(
+  static Map<String, Object?> _buildResponseSchema(
     List<String> availableHeads,
     Map<String, List<String>> availableSubHeads,
   ) {
@@ -98,56 +98,56 @@ class GeminiService {
     for (final subs in availableSubHeads.values) {
       allSubHeads.addAll(subs);
     }
-    return gai.Schema.object(
-      properties: {
-        'head': gai.Schema.enumString(
-          enumValues: availableHeads,
+    return GeminiSchema.object(
+      {
+        'head': GeminiSchema.enumString(
+          availableHeads,
           description: 'Expense category',
         ),
-        'subHead': gai.Schema.enumString(
-          enumValues: allSubHeads.toList()..sort(),
+        'subHead': GeminiSchema.enumString(
+          allSubHeads.toList()..sort(),
           description: 'Sub-category for the chosen head',
           nullable: true,
         ),
-        'amount': gai.Schema.number(
+        'amount': GeminiSchema.number(
           description:
               'Final net total amount paid after all deductions, discounts, promo codes, taxes, and fees',
           nullable: true,
         ),
-        'date': gai.Schema.string(
+        'date': GeminiSchema.string(
           description: 'Date in YYYY-MM-DD format',
           nullable: true,
         ),
-        'endDate': gai.Schema.string(
+        'endDate': GeminiSchema.string(
           description: 'End date in YYYY-MM-DD for multi-day; null if same as date',
           nullable: true,
         ),
-        'fromCity': gai.Schema.string(
+        'fromCity': GeminiSchema.string(
           description:
               'Indian city name only (origin for travel, otherwise where the expense happened). No airport/station/area names.',
           nullable: true,
         ),
-        'fromCode': gai.Schema.string(
+        'fromCode': GeminiSchema.string(
           description:
               'IATA airport or Indian Railways station code for fromCity, if printed',
           nullable: true,
         ),
-        'toCity': gai.Schema.string(
+        'toCity': GeminiSchema.string(
           description:
               'Destination Indian city name for travel only; null if non-travel',
           nullable: true,
         ),
-        'toCode': gai.Schema.string(
+        'toCode': GeminiSchema.string(
           description:
               'IATA airport or Indian Railways station code for toCity, if printed',
           nullable: true,
         ),
-        'pax': gai.Schema.integer(
+        'pax': GeminiSchema.integer(
           description: 'Number of people; null if not applicable',
           nullable: true,
         ),
       },
-      requiredProperties: ['head', 'subHead'],
+      required: ['head', 'subHead'],
     );
   }
 
@@ -238,7 +238,7 @@ class GeminiService {
   /// advises against lowering it. For older models use greedy decoding so the
   /// same document gives the same answer. Either way, [normalizeResult] makes
   /// the values the app uses deterministic.
-  static gai.GenerationConfig _generationConfig(
+  static Map<String, Object?> _generationConfig(
     String model,
     List<String> availableHeads,
     Map<String, List<String>> availableSubHeads,
@@ -249,13 +249,13 @@ class GeminiService {
         ) ??
         0;
     final isGemini3 = major >= 3;
-    return gai.GenerationConfig(
-      candidateCount: 1,
-      temperature: isGemini3 ? null : 0.0,
-      topK: isGemini3 ? null : 1,
-      responseMimeType: 'application/json',
-      responseSchema: _buildResponseSchema(availableHeads, availableSubHeads),
-    );
+    return {
+      'candidateCount': 1,
+      if (!isGemini3) 'temperature': 0.0,
+      if (!isGemini3) 'topK': 1,
+      'responseMimeType': 'application/json',
+      'responseSchema': _buildResponseSchema(availableHeads, availableSubHeads),
+    };
   }
 
   static Map<String, dynamic>? _parseJsonResponse(String? raw) {
@@ -291,11 +291,8 @@ class GeminiService {
           ? modelName.trim()
           : GeminiRepository.defaultModel;
 
-      final model = gai.GenerativeModel(
-        model: selectedModel,
-        apiKey: apiKey,
-        generationConfig: _generationConfig(selectedModel, availableHeads, availableSubHeads),
-      );
+      final client = GeminiClient(apiKey: apiKey, model: selectedModel);
+      final config = _generationConfig(selectedModel, availableHeads, availableSubHeads);
 
       final prompt = _buildTextPrompt(
         ocrText,
@@ -304,11 +301,10 @@ class GeminiService {
         _buildLocationBlock(tripLocations),
       );
 
-      final response = await model.generateContent([
-        gai.Content.text(prompt),
-      ]);
-
-      final rawText = response.text;
+      final rawText = await client.generate(
+        [GeminiClient.text(prompt)],
+        generationConfig: config,
+      );
       if (rawText == null || rawText.isEmpty) {
         return null;
       }
@@ -332,30 +328,22 @@ class GeminiService {
           ? modelName.trim()
           : GeminiRepository.defaultModel;
 
-      final model = gai.GenerativeModel(
-        model: selectedModel,
-        apiKey: apiKey,
-        generationConfig: _generationConfig(selectedModel, availableHeads, availableSubHeads),
-      );
+      final client = GeminiClient(apiKey: apiKey, model: selectedModel);
+      final config = _generationConfig(selectedModel, availableHeads, availableSubHeads);
       // Support multi-page hotel folios and itinerary tickets up to 6 pages
       final toSend = imagePaths.take(6).toList();
-      final parts = <gai.Part>[gai.TextPart(_buildImagePrompt(
+      final parts = <Map<String, Object?>>[GeminiClient.text(_buildImagePrompt(
         availableHeads, availableSubHeads,
         _buildLocationBlock(tripLocations),
         imageCount: toSend.length,
       ))];
       for (final path in toSend) {
         final bytes = await compute(_shrinkForGemini, await XFile(path).readAsBytes());
-        parts.add(gai.DataPart('image/jpeg', bytes));
+        parts.add(GeminiClient.image('image/jpeg', bytes));
       }
-      final response = await model.generateContent([
-        gai.Content.multi(parts),
-      ]);
-      final rawText = response.text;
+      final rawText = await client.generate(parts, generationConfig: config);
       if (rawText == null || rawText.isEmpty) {
-        debugPrint(
-          'GeminiService: empty response. candidates=${response.candidates.length}',
-        );
+        debugPrint('GeminiService: empty response');
         return null;
       }
       return _parseJsonResponse(rawText);
@@ -440,16 +428,10 @@ class GeminiService {
         : GeminiRepository.defaultModel;
 
     try {
-      final model = gai.GenerativeModel(
-        model: selectedModel,
-        apiKey: key,
-      );
+      final text = await GeminiClient(apiKey: key, model: selectedModel)
+          .generate([GeminiClient.text('Ping')]);
 
-      final response = await model.generateContent([
-        gai.Content.text('Ping'),
-      ]);
-
-      if (response.text != null && response.text!.isNotEmpty) {
+      if (text != null && text.isNotEmpty) {
         return (
           success: true,
           message: 'Connection successful! "$selectedModel" is ready.',

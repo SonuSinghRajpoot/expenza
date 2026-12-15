@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../../core/constants/expense_icons.dart';
 import '../../core/services/error_handler.dart';
 import '../../core/services/shared_storage.dart';
+import '../../core/utils/ui_feedback.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/expense.dart';
@@ -389,36 +390,16 @@ class _ExpenseDetailViewScreenState extends ConsumerState<ExpenseDetailViewScree
     );
   }
 
+  /// Deletes at once and offers Undo (no confirmation dialog).
   Future<void> _deleteExpense() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete expense?'),
-        content: Text(
-          '${widget.expense.subHead ?? widget.expense.head} of '
-          '${formatInr(widget.expense.amount)} will be removed from this trip. '
-          "This can't be undone.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final expense = widget.expense;
+    final notifier = ref.read(expensesProvider(widget.trip.id!).notifier);
     try {
-      await ref.read(expensesProvider(widget.trip.id!).notifier).deleteExpense(widget.expense.id!);
+      await notifier.deleteExpense(expense.id!);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      messenger.showSnackBar(const SnackBar(content: Text('Expense deleted')));
+      UiFeedback.undo(messenger, 'Expense deleted', () => notifier.restoreExpenses([expense]));
     } catch (err) {
       if (mounted) ErrorHandler.showError(context, err);
     }

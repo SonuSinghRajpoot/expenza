@@ -374,7 +374,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                   ? null
                   : 'IFSC is 4 letters, 0, then 6 letters or digits'),
           _field('bankName', 'Bank name',
-              icon: Icons.account_balance_rounded, caps: TextCapitalization.words),
+              icon: Icons.account_balance_outlined, caps: TextCapitalization.words),
           _field('branch', 'Branch',
               icon: Icons.location_on_outlined, caps: TextCapitalization.words),
         ];
@@ -382,7 +382,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         return [
           _note(context, 'Optional. Shown on reports if your company reimburses through UPI.'),
           _field('upiId', 'UPI ID',
-              icon: Icons.alternate_email_rounded,
+              icon: Icons.alternate_email_outlined,
               keyboard: TextInputType.emailAddress,
               check: (v) => _upiPattern.hasMatch(v) ? null : 'Enter a UPI ID like name@okbank'),
           _field('upiName', 'Name on UPI',

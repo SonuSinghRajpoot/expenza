@@ -109,7 +109,7 @@ class _BiometricLockGateState extends ConsumerState<BiometricLockGate>
                 FilledButton.icon(
                   onPressed: _checkAndAuthenticate,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppDesign.primary,
+                    backgroundColor: Theme.of(context).colorScheme.primary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 28,
                       vertical: 14,

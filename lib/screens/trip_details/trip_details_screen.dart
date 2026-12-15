@@ -15,15 +15,17 @@ import '../../core/services/export_notification_service.dart';
 import '../dashboard/widgets/trip_form_sheet.dart';
 import '../expense_form/ai_scan_screen.dart';
 import '../expense_form/expense_form.dart';
+import '../../widgets/fab_menu.dart';
+import '../search/search_screen.dart';
 import '../../widgets/share_sheets.dart';
 import '../expense_form/expense_detail_view.dart';
-import '../../providers/gemini_provider.dart';
 import '../../core/utils/image_utils.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 
 import '../../core/services/error_handler.dart';
 import '../../core/services/shared_storage.dart';
+import '../../core/utils/ui_feedback.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/trip_list_items.dart';
 import '../dashboard/trip_card.dart';
@@ -55,6 +57,124 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   /// Show only expenses that still need a bill (from the readiness line).
   bool _onlyWithoutBill = false;
 
+  /// Multi-select: ids of the selected expenses (long-press or tap an icon).
+  final Set<int> _selected = {};
+  bool get _selecting => _selected.isNotEmpty;
+
+  /// Reorder mode (from the menu): rows get drag handles.
+  bool _reordering = false;
+
+  /// Swiped away, waiting for the database; hidden so the list updates at once.
+  final Set<int> _hidden = {};
+
+  void _toggleSelected(Expense e) {
+    UiFeedback.tap();
+    setState(() => _selected.contains(e.id) ? _selected.remove(e.id) : _selected.add(e.id!));
+  }
+
+  /// Deletes at once and offers Undo.
+  Future<void> _deleteExpenses(List<Expense> list) async {
+    if (list.isEmpty) return;
+    final ids = [for (final e in list) e.id!];
+    final notifier = ref.read(expensesProvider(_trip.id!).notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _hidden.addAll(ids);
+      _selected.clear();
+    });
+    try {
+      await notifier.deleteExpenses(ids);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _hidden.removeAll(ids));
+        ErrorHandler.showError(context, e);
+      }
+      return;
+    }
+    if (mounted) setState(() => _hidden.removeAll(ids));
+    UiFeedback.undo(
+      messenger,
+      list.length == 1 ? 'Expense deleted' : '${list.length} expenses deleted',
+      () => notifier.restoreExpenses(list),
+    );
+  }
+
+  /// Moves the selected expenses to another active trip, with Undo.
+  Future<void> _moveExpenses(List<Expense> list) async {
+    final repository = ref.read(tripRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final trips = (await repository.getActiveTrips()).where((t) => t.id != _trip.id).toList();
+    if (!mounted) return;
+    if (trips.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('No other active trip to move to.')));
+      return;
+    }
+    final target = await showModalBottomSheet<Trip>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                list.length == 1 ? 'Move 1 expense to' : 'Move ${list.length} expenses to',
+                style: AppTextStyles.headline2Of(ctx).copyWith(fontSize: 18),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final t in trips)
+                    ListTile(
+                      leading: const Icon(Icons.luggage_outlined),
+                      title: Text(t.name),
+                      subtitle: Text(formatTripDates(t.startDate, t.endDate)),
+                      onTap: () => Navigator.pop(ctx, t),
+                    ),
+                ],
+              ),
+            ),
+            const Gap(8),
+          ],
+        ),
+      ),
+    );
+    if (target == null || !mounted) return;
+    final ids = [for (final e in list) e.id!];
+    setState(() {
+      _hidden.addAll(ids);
+      _selected.clear();
+    });
+    try {
+      await repository.moveExpenses(list, target.id!);
+    } catch (e) {
+      if (mounted) ErrorHandler.showError(context, e);
+    }
+    ref.invalidate(expensesProvider(_trip.id!));
+    ref.invalidate(expensesProvider(target.id!));
+    await ref.read(expensesProvider(_trip.id!).future);
+    if (mounted) setState(() => _hidden.removeAll(ids));
+    UiFeedback.undo(
+      messenger,
+      list.length == 1 ? 'Moved to ${target.name}' : '${list.length} expenses moved to ${target.name}',
+      () async {
+        await repository.deleteExpenses(ids);
+        await repository.restoreExpenses(list);
+        ref.invalidate(expensesProvider(_trip.id!));
+        ref.invalidate(expensesProvider(target.id!));
+      },
+    );
+  }
+
+  void _exitModes() => setState(() {
+        _selected.clear();
+        _reordering = false;
+      });
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -76,24 +196,47 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     final withoutBill = expenses?.where((e) => e.billPaths.isEmpty).length ?? 0;
     if (withoutBill == 0 && _onlyWithoutBill) _onlyWithoutBill = false;
 
-    return Scaffold(
+    final visible = expenses?.where((e) => !_hidden.contains(e.id)).toList();
+    _selected.removeWhere((id) => visible?.every((e) => e.id != id) ?? true);
+
+    return PopScope(
+      canPop: !_selecting && !_reordering,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exitModes();
+      },
+      child: Scaffold(
       backgroundColor: AppDesign.surfaceOf(context),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(expensesProvider(_trip.id!).future),
         child: CustomScrollView(
           controller: _scroll,
           slivers: [
-            SliverAppBar.large(
-              title: Text(
-                _trip.name,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            if (_selecting)
+              _selectionBar(context, visible ?? const [])
+            else if (_reordering)
+              _reorderBar(context)
+            else
+              SliverAppBar.large(
+                title: Text(
+                  _trip.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                backgroundColor: AppDesign.surfaceOf(context),
+                surfaceTintColor: Colors.transparent,
+                actions: [
+                  IconButton(
+                    tooltip: 'Search this trip',
+                    icon: const Icon(Icons.search),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => SearchScreen(trip: _trip)),
+                    ),
+                  ),
+                  _overflowMenu(context, expensesAsync),
+                ],
               ),
-              backgroundColor: AppDesign.surfaceOf(context),
-              surfaceTintColor: Colors.transparent,
-              actions: [_overflowMenu(context, expensesAsync)],
-            ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding),
               sliver: SliverToBoxAdapter(
@@ -115,7 +258,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               ),
             ),
             ...expensesAsync.when(
-              data: (expenses) => _expenseSlivers(context, expenses, advances),
+              data: (expenses) => _expenseSlivers(
+                context,
+                expenses.where((e) => !_hidden.contains(e.id)).toList(),
+                advances,
+              ),
               loading: () => [
                 const SliverPadding(
                   padding: EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding),
@@ -139,7 +286,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           ],
         ),
       ),
-      floatingActionButton: isActive
+      floatingActionButton: isActive && !_selecting && !_reordering
           ? FloatingActionButton.extended(
               onPressed: () => _navigateToAddExpense(context),
               isExtended: _fabExtended,
@@ -148,6 +295,63 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               label: const Text('Add expense'),
             )
           : null,
+    ),
+    );
+  }
+
+  /// Contextual top bar while expenses are selected.
+  Widget _selectionBar(BuildContext context, List<Expense> visible) {
+    final chosen = visible.where((e) => _selected.contains(e.id)).toList();
+    final allSelected = chosen.length == visible.length;
+    return SliverAppBar(
+      pinned: true,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      leading: IconButton(
+        tooltip: 'Clear selection',
+        icon: const Icon(Icons.close),
+        onPressed: _exitModes,
+      ),
+      title: Text('${chosen.length} selected'),
+      actions: [
+        IconButton(
+          tooltip: allSelected ? 'Deselect all' : 'Select all',
+          icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
+          onPressed: () => setState(() {
+            if (allSelected) {
+              _selected.clear();
+            } else {
+              _selected.addAll(visible.map((e) => e.id!));
+            }
+          }),
+        ),
+        IconButton(
+          tooltip: 'Move to another trip',
+          icon: const Icon(Icons.drive_file_move_outline),
+          onPressed: () => _moveExpenses(chosen),
+        ),
+        IconButton(
+          tooltip: 'Delete',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => _deleteExpenses(chosen),
+        ),
+      ],
+    );
+  }
+
+  Widget _reorderBar(BuildContext context) {
+    return SliverAppBar(
+      pinned: true,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      automaticallyImplyLeading: false,
+      title: const Text('Drag to reorder'),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FilledButton(onPressed: _exitModes, child: const Text('Done')),
+        ),
+      ],
     );
   }
 
@@ -206,6 +410,12 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             _showEditDialog(context);
           case 'STATUS':
             _changeStatus(context);
+          case 'REORDER':
+            setState(() {
+              _selected.clear();
+              _onlyWithoutBill = false;
+              _reordering = true;
+            });
           case 'DELETE':
             _showDeleteTripConfirmation(context);
         }
@@ -219,6 +429,15 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             contentPadding: EdgeInsets.zero,
           ),
         ),
+        if (_trip.status == 'Active' && (expensesAsync.value?.length ?? 0) > 1)
+          const PopupMenuItem(
+            value: 'REORDER',
+            child: ListTile(
+              leading: Icon(Icons.swap_vert),
+              title: Text('Reorder expenses'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
         const PopupMenuItem(
           value: 'STATUS',
           child: ListTile(
@@ -308,7 +527,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(settled ? Icons.verified_outlined : Icons.schedule, color: color),
+          Icon(settled ? Icons.verified_outlined : Icons.schedule_outlined, color: color),
           const Gap(16),
           Expanded(
             child: Column(
@@ -507,15 +726,60 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     bool isFirst(int i) => groupStart.contains(i);
     bool isLast(int i) => i == shown.length - 1 || groupStart.contains(i + 1);
 
-    Widget row(int i) {
+    Widget row(int i, {bool withHeader = false, Widget? trailing}) {
       final e = shown[i];
+      final selected = _selected.contains(e.id);
+      final canSelect = isActive && !_reordering;
       return ExpenseListItemWidget(
         key: ValueKey('expense_${e.id}'),
         expense: e,
         isFirst: isFirst(i),
         isLast: isLast(i),
-        header: isFirst(i) ? DayHeader(date: e.startDate) : null,
-        onTap: () => _navigateToExpenseDetail(context, e),
+        header: withHeader && isFirst(i) ? DayHeader(date: e.startDate) : null,
+        selected: selected,
+        trailing: trailing,
+        onTap: _reordering
+            ? null
+            : _selecting && canSelect
+                ? () => _toggleSelected(e)
+                : () => _navigateToExpenseDetail(context, e),
+        onLongPress: canSelect
+            ? () {
+                UiFeedback.longPress();
+                setState(() => _selected.contains(e.id) ? _selected.remove(e.id) : _selected.add(e.id!));
+              }
+            : null,
+        onIconTap: canSelect ? () => _toggleSelected(e) : null,
+      );
+    }
+
+    /// Swipe either way to delete (with Undo), as in Gmail.
+    Widget swipeable(int i) {
+      final e = shown[i];
+      if (!isActive || _selecting) return row(i);
+      final error = Theme.of(context).colorScheme.errorContainer;
+      final onError = Theme.of(context).colorScheme.onErrorContainer;
+      Widget bg(Alignment a) => Padding(
+            padding: EdgeInsets.only(bottom: isLast(i) ? 0 : 2),
+            child: Container(
+              decoration: BoxDecoration(
+                color: error,
+                borderRadius: ListCardSegment.radiusFor(isFirst: isFirst(i), isLast: isLast(i)),
+              ),
+              alignment: a,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Icon(Icons.delete_outline, color: onError),
+            ),
+          );
+      return Dismissible(
+        key: ValueKey('swipe_${e.id}'),
+        background: bg(Alignment.centerLeft),
+        secondaryBackground: bg(Alignment.centerRight),
+        onUpdate: (d) {
+          if (d.reached && !d.previousReached) UiFeedback.tap();
+        },
+        onDismissed: (_) => _deleteExpenses([e]),
+        child: row(i),
       );
     }
 
@@ -536,12 +800,13 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         ),
       ));
       const pad = EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding);
-      if (isActive && !_onlyWithoutBill) {
-        // Long-press and drag to reorder (the order used in reports).
+      if (_reordering) {
+        // Drag a row by its handle (the order used in reports).
         slivers.add(SliverPadding(
           padding: pad,
           sliver: SliverReorderableList(
             itemCount: shown.length,
+            onReorderStart: (_) => UiFeedback.longPress(),
             onReorderItem: (oldIndex, newIndex) {
               final n = expenses.length;
               if (oldIndex >= n || oldIndex < 0) return;
@@ -553,18 +818,49 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               reordered.insert(newIdx, e);
               ref.read(expensesProvider(_trip.id!).notifier).reorderExpenses(reordered);
             },
-            itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+            itemBuilder: (context, i) => KeyedSubtree(
               key: ValueKey('drag_${shown[i].id}'),
-              index: i,
-              child: row(i),
+              child: row(
+                i,
+                withHeader: true,
+                trailing: ReorderableDragStartListener(
+                  index: i,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.drag_handle, semanticLabel: 'Drag to reorder'),
+                  ),
+                ),
+              ),
             ),
           ),
         ));
       } else {
-        slivers.add(SliverPadding(
-          padding: pad,
-          sliver: SliverList.builder(itemCount: shown.length, itemBuilder: (_, i) => row(i)),
-        ));
+        // One group per day; its date stays pinned at the top while you
+        // scroll through that day.
+        for (var g = 0; g < groupStart.length; g++) {
+          final from = groupStart[g];
+          final to = g + 1 < groupStart.length ? groupStart[g + 1] : shown.length;
+          slivers.add(SliverMainAxisGroup(
+            slivers: [
+              PinnedHeaderSliver(
+                child: ColoredBox(
+                  color: AppDesign.surfaceOf(context),
+                  child: Padding(
+                    padding: pad,
+                    child: DayHeader(date: shown[from].startDate),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: pad,
+                sliver: SliverList.builder(
+                  itemCount: to - from,
+                  itemBuilder: (_, k) => swipeable(from + k),
+                ),
+              ),
+            ],
+          ));
+        }
       }
     }
 
@@ -1079,7 +1375,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                         controller: dateController,
                         decoration: InputDecoration(
                           labelText: 'Date',
-                          prefixIcon: const Icon(Icons.calendar_today),
+                          prefixIcon: const Icon(Icons.calendar_today_outlined),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
                             borderSide: BorderSide(color: AppDesign.borderOf(context)),
@@ -1268,7 +1564,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                         controller: dateController,
                         decoration: InputDecoration(
                           labelText: 'Date',
-                          prefixIcon: const Icon(Icons.calendar_today),
+                          prefixIcon: const Icon(Icons.calendar_today_outlined),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
                             borderSide: BorderSide(color: AppDesign.borderOf(context)),
@@ -1331,44 +1627,16 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                 children: [
                   if (_trip.status == 'Active')
                     TextButton(
+                      // Deletes at once and offers Undo.
                       onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: ctx,
-                          builder: (context) => AlertDialog(
-                            title: const Text('Delete advance?'),
-                            content: const Text(
-                              'Are you sure you want to delete this advance entry?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (confirmed == true && ctx.mounted) {
-                          try {
-                            await ref.read(advancesProvider(_trip.id!).notifier).deleteAdvance(advance.id!);
-                            if (ctx.mounted) {
-                              Navigator.pop(ctx);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Advance deleted successfully')),
-                              );
-                            }
-                          } catch (e) {
-                            if (ctx.mounted) {
-                              ErrorHandler.showError(ctx, e);
-                            }
-                          }
+                        final notifier = ref.read(advancesProvider(_trip.id!).notifier);
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          await notifier.deleteAdvance(advance.id!);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          UiFeedback.undo(messenger, 'Advance deleted', () => notifier.restoreAdvance(advance));
+                        } catch (e) {
+                          if (ctx.mounted) ErrorHandler.showError(ctx, e);
                         }
                       },
                       style: TextButton.styleFrom(foregroundColor: Colors.red),
@@ -1447,117 +1715,52 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     );
   }
 
+  /// The Add expense button opens a FAB menu: scan a bill or upload a PDF
+  /// (AI-Scan), or enter the expense by hand.
   Future<void> _navigateToAddExpense(BuildContext context) async {
     final aiDisabledReason = await aiScanDisabledReason(ref);
     if (!context.mounted) return;
-    final action = await showAddExpenseSheet(
+    final choice = await showFabMenu<_AddChoice>(
       context,
-      tripName: _trip.name,
-      aiDisabledReason: aiDisabledReason,
+      items: [
+        FabMenuItem(
+          icon: Icons.document_scanner_outlined,
+          label: 'Scan bill',
+          value: _AddChoice.scan,
+          disabledReason: aiDisabledReason,
+        ),
+        FabMenuItem(
+          icon: Icons.picture_as_pdf_outlined,
+          label: 'Upload PDF',
+          value: _AddChoice.pdf,
+          disabledReason: aiDisabledReason,
+        ),
+        const FabMenuItem(
+          icon: Icons.edit_note_outlined,
+          label: 'Enter manually',
+          value: _AddChoice.manual,
+        ),
+      ],
     );
-    if (action == null || !context.mounted) return;
-    if (action == ShareAction.aiScan) {
-      _processAiScan(context);
-    } else {
+    if (choice == null || !context.mounted) return;
+    if (choice == _AddChoice.manual) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => ExpenseFormScreen(tripId: _trip.id!),
-        ),
+        MaterialPageRoute(builder: (context) => ExpenseFormScreen(tripId: _trip.id!)),
       );
-    }
-  }
-
-  Future<void> _processAiScan(BuildContext context) async {
-    final activeKeyAsync = ref.read(activeGeminiKeyProvider);
-    final apiKey = activeKeyAsync.value?.apiKey;
-
-    if (apiKey == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Add a Gemini API key in Settings › AI scanning first.',
-            ),
-          ),
-        );
-      }
       return;
     }
-
-    // Show selection dialog for AI Scan source
-    final parentContext = context;
-    final List<String>? selectedPaths =
-        await showModalBottomSheet<List<String>>(
-          context: context,
-          builder: (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'AI-Scan source',
-                  style: AppTextStyles.headline2Of(context).copyWith(
-                    fontSize: 18,
-                  ),
-                ),
-                const Gap(16),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppDesign.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius + 2),
-                    ),
-                    child: Icon(
-                      Icons.document_scanner_outlined,
-                      color: AppDesign.primary,
-                    ),
-                  ),
-                  title: Text(
-                    'Smart Scan (Camera or Gallery)',
-                    style: AppTextStyles.bodyMediumOf(context),
-                  ),
-                  onTap: () async {
-                    final paths = await ImageUtils.scanDocument(parentContext);
-                    if (ctx.mounted) Navigator.pop(ctx, paths);
-                  },
-                ),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppDesign.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppDesign.smallBorderRadius + 2),
-                    ),
-                    child: Icon(
-                      Icons.picture_as_pdf_outlined,
-                      color: AppDesign.primary,
-                    ),
-                  ),
-                  title: Text(
-                    'Upload PDF Document',
-                    style: AppTextStyles.bodyMediumOf(context),
-                  ),
-                  onTap: () async {
-                    final pdfPath = await ImageUtils.pickPdfFile();
-                    if (pdfPath == null || !parentContext.mounted) return;
-                    // Each page becomes an image; large PDFs ask first (page limit).
-                    final paths = await PdfImport.toImages(parentContext, [pdfPath]);
-                    if (ctx.mounted) Navigator.pop(ctx, paths ?? const <String>[]);
-                  },
-                ),
-                const Gap(20),
-              ],
-            ),
-          ),
-        );
-
-    if (selectedPaths == null || selectedPaths.isEmpty) return;
-    if (!context.mounted) return;
-    Navigator.push(
-      context,
-      AiScanScreen.route(tripId: _trip.id!, paths: selectedPaths),
-    );
+    final List<String>? paths;
+    if (choice == _AddChoice.scan) {
+      paths = await ImageUtils.scanDocument(context);
+    } else {
+      final pdfPath = await ImageUtils.pickPdfFile();
+      if (pdfPath == null || !context.mounted) return;
+      // Each page becomes an image; large PDFs ask first (page limit).
+      paths = await PdfImport.toImages(context, [pdfPath]);
+    }
+    if (paths == null || paths.isEmpty || !context.mounted) return;
+    Navigator.push(context, AiScanScreen.route(tripId: _trip.id!, paths: paths));
   }
 
   Future<void> _navigateToExpenseDetail(BuildContext context, Expense expense) async {
@@ -1629,3 +1832,5 @@ class _SummaryStat extends StatelessWidget {
     );
   }
 }
+
+enum _AddChoice { scan, pdf, manual }

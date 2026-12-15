@@ -8,6 +8,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../models/trip.dart';
 import '../../providers/trip_provider.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../search/search_screen.dart';
 import 'trip_card.dart';
 import 'widgets/trip_form_sheet.dart';
 
@@ -61,6 +62,16 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
             ),
             backgroundColor: AppDesign.surfaceOf(context),
             surfaceTintColor: Colors.transparent,
+            actions: [
+              IconButton(
+                tooltip: 'Search',
+                icon: const Icon(Icons.search),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SearchScreen()),
+                ),
+              ),
+            ],
           ),
           ...tripsAsync.when(
             data: (trips) => trips.isEmpty ? [_emptyState(context)] : _content(context, trips),

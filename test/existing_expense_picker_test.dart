@@ -51,11 +51,11 @@ void main() {
   testWidgets('rows grouped by date, newest first, with amount and bill status',
       (tester) async {
     await pump(tester);
-    expect(find.text('TUE, 3 NOV 2026'), findsOneWidget);
-    expect(find.text('MON, 2 NOV 2026'), findsOneWidget);
+    expect(find.text('Tue, 3 Nov 2026'), findsOneWidget);
+    expect(find.text('Mon, 2 Nov 2026'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('TUE, 3 NOV 2026')).dy,
-      lessThan(tester.getTopLeft(find.text('MON, 2 NOV 2026')).dy),
+      tester.getTopLeft(find.text('Tue, 3 Nov 2026')).dy,
+      lessThan(tester.getTopLeft(find.text('Mon, 2 Nov 2026')).dy),
     );
     expect(find.text('₹1,234.50'), findsOneWidget);
     expect(find.text('No bill'), findsOneWidget); // only Dinner has none
@@ -92,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show expenses without a bill first'));
     await tester.pumpAndSettle();
-    expect(find.text('WITHOUT A BILL'), findsOneWidget);
+    expect(find.text('Without a bill'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Dinner')).dy,
       lessThan(tester.getTopLeft(find.text('Cab')).dy),

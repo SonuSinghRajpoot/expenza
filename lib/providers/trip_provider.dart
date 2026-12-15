@@ -122,6 +122,19 @@ class ExpensesNotifier extends AsyncNotifier<List<Expense>> {
     state = await AsyncValue.guard(() => repository.getExpenses(tripId));
   }
 
+  Future<void> deleteExpenses(List<int> ids) async {
+    final repository = ref.read(tripRepositoryProvider);
+    await repository.deleteExpenses(ids);
+    state = await AsyncValue.guard(() => repository.getExpenses(tripId));
+  }
+
+  /// Undo for [deleteExpense] / [deleteExpenses].
+  Future<void> restoreExpenses(List<Expense> expenses) async {
+    final repository = ref.read(tripRepositoryProvider);
+    await repository.restoreExpenses(expenses);
+    state = await AsyncValue.guard(() => repository.getExpenses(tripId));
+  }
+
   Future<void> updateExpense(Expense expense) async {
     final repository = ref.read(tripRepositoryProvider);
     await repository.updateExpense(expense);
@@ -168,6 +181,13 @@ class AdvancesNotifier extends AsyncNotifier<List<Advance>> {
   Future<void> deleteAdvance(int advanceId) async {
     final repository = ref.read(tripRepositoryProvider);
     await repository.deleteAdvance(advanceId);
+    state = await AsyncValue.guard(() => repository.getAdvances(tripId));
+  }
+
+  /// Undo for [deleteAdvance].
+  Future<void> restoreAdvance(Advance advance) async {
+    final repository = ref.read(tripRepositoryProvider);
+    await repository.restoreAdvance(advance);
     state = await AsyncValue.guard(() => repository.getAdvances(tripId));
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/utils/ui_feedback.dart';
+
 /// The app's switch: Material 3's switch one size smaller (80 %, about
 /// 42 × 26 dp instead of 52 × 32), which sits better beside 14–16 sp text.
 /// The touch area stays the full 48 dp.
@@ -17,7 +19,15 @@ class CompactSwitch extends StatelessWidget {
     return Transform.scale(
       scale: scale,
       alignment: Alignment.centerRight,
-      child: Switch(value: value, onChanged: onChanged),
+      child: Switch(
+        value: value,
+        onChanged: onChanged == null
+            ? null
+            : (v) {
+                UiFeedback.tap();
+                onChanged!(v);
+              },
+      ),
     );
   }
 }
@@ -51,7 +61,12 @@ class CompactSwitchListTile extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         trailing: CompactSwitch(value: value, onChanged: onChanged),
-        onTap: onChanged == null ? null : () => onChanged!(!value),
+        onTap: onChanged == null
+            ? null
+            : () {
+                UiFeedback.tap();
+                onChanged!(!value);
+              },
       ),
     );
   }
