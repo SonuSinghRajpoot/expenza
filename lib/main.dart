@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'core/services/biometric_service.dart';
 import 'core/services/export_notification_service.dart';
 import 'core/theme/app_theme.dart';
@@ -13,6 +15,10 @@ import 'widgets/sharing_listener.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Pick bill photos with Android's Photo Picker: no storage permission,
+  // and the user chooses exactly which photos Expenza sees.
+  final picker = ImagePickerPlatform.instance;
+  if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
 
   // Google Sans Flex ships inside the app (assets/fonts); show its licence.
   LicenseRegistry.addLicense(() async* {

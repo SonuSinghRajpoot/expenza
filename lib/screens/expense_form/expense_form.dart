@@ -15,7 +15,6 @@ import '../../services/gemini_service.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/services/error_handler.dart';
-import '../../core/utils/permission_utils.dart';
 import '../../core/utils/indian_city_resolver.dart';
 import '../../core/utils/remark_builder.dart';
 import '../../core/services/pdf_import.dart';
@@ -1461,25 +1460,19 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   /// Document scanner (camera, or import from gallery with cropping).
   Future<void> _addFromScan() async {
-    final cameraGranted = await PermissionUtils.requestCamera(context);
-    if (!cameraGranted || !mounted) return;
-    final galleryGranted = await PermissionUtils.requestGallery(context);
-    if (!galleryGranted || !mounted) return;
+    // The scanner, photo picker and file picker are system screens: they
+    // need no camera or storage permission.
     final paths = await ImageUtils.scanDocument(context);
     if (paths.isNotEmpty && mounted) setState(() => _billPaths.addAll(paths));
   }
 
   Future<void> _addFromGallery() async {
-    final granted = await PermissionUtils.requestGallery(context);
-    if (!granted || !mounted) return;
     final paths = await ImageUtils.pickMultipleImagesFromGallery();
     if (paths.isNotEmpty && mounted) setState(() => _billPaths.addAll(paths));
   }
 
   /// Each PDF page becomes an image; large PDFs ask first (page limit).
   Future<void> _addFromPdf() async {
-    final granted = await PermissionUtils.requestStorageForFiles(context);
-    if (!granted || !mounted) return;
     final pdfPath = await ImageUtils.pickPdfFile();
     if (pdfPath == null || !mounted) return;
     final paths = await PdfImport.toImages(context, [pdfPath]);

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:open_filex/open_filex.dart';
+import 'shared_storage.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Handles notifications for export completion. Tapping opens the file.
@@ -63,7 +63,7 @@ class ExportNotificationService {
   void _onNotificationTapped(NotificationResponse response) {
     final payload = response.payload;
     if (payload != null && payload.isNotEmpty) {
-      OpenFilex.open(payload);
+      SharedStorage.open(payload);
     }
   }
 

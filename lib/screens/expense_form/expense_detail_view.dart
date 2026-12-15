@@ -5,10 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
-import 'package:open_filex/open_filex.dart';
+
 
 import '../../core/constants/expense_icons.dart';
 import '../../core/services/error_handler.dart';
+import '../../core/services/shared_storage.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/expense.dart';
@@ -590,7 +591,7 @@ class _BillViewerState extends State<BillViewer> {
         'PDF bill',
         path.split(RegExp(r'[/\\]')).last,
         action: FilledButton.icon(
-          onPressed: () => OpenFilex.open(path, type: 'application/pdf'),
+          onPressed: () => SharedStorage.open(path, mimeType: 'application/pdf'),
           icon: const Icon(Icons.open_in_new),
           label: const Text('Open in PDF viewer'),
         ),

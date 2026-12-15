@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../shared_storage.dart';
+
 class ExportDirectoryHelper {
   static String normalizeLocalPath(String path) {
     if (path.isEmpty) return path;
@@ -15,43 +17,54 @@ class ExportDirectoryHelper {
     return path;
   }
 
-  /// Returns the Expenza folder for exports. Creates it if missing.
-  /// - Android: tries Internal storage > Expenza (/storage/emulated/0/Expenza) first
-  ///   when MANAGE_EXTERNAL_STORAGE is granted; else falls back to app-specific
-  ///   downloads, external, or app documents/Expenza.
+  /// Returns the folder for exports, creating it if missing.
+  /// - Android: Download › Expenza, which the user sees in the Files app.
+  ///   Android 11+ needs no permission for it; Android 10 and older need the
+  ///   storage permission, else the app's own folder is used.
   /// - iOS / others: app documents/Expenza
   static Future<Directory> getDownloadDirectory() async {
-    Directory base;
-    if (Platform.isAndroid) {
-      try {
-        final root = Directory('/storage/emulated/0/Expenza');
-        await root.create(recursive: true);
-        base = root;
-      } catch (_) {
-        final downloads = await getDownloadsDirectory();
-        if (downloads != null) {
-          base = Directory('${downloads.path}/Expenza');
-        } else {
-          final ext = await getExternalStorageDirectory();
-          if (ext != null) {
-            base = Directory('${ext.path}/Expenza');
-          } else {
-            final appDoc = await getApplicationDocumentsDirectory();
-            base = Directory('${appDoc.path}/Expenza');
-          }
+    if (Platform.isAndroid && await SharedStorage.canWrite()) {
+      final shared = await SharedStorage.downloads('Expenza');
+      if (shared != null) {
+        try {
+          await shared.create(recursive: true);
+          return shared;
+        } catch (e) {
+          debugPrint('ExportDirectoryHelper: Download/Expenza unavailable ($e)');
         }
-        if (!await base.exists()) {
-          await base.create(recursive: true);
-        }
-      }
-    } else {
-      final appDoc = await getApplicationDocumentsDirectory();
-      base = Directory('${appDoc.path}/Expenza');
-      if (!await base.exists()) {
-        await base.create(recursive: true);
       }
     }
+    return appDirectory();
+  }
+
+  /// The app's own export folder: always writable, but removed with the app.
+  static Future<Directory> appDirectory() async {
+    Directory? base;
+    if (Platform.isAndroid) {
+      try {
+        final ext = await getExternalStorageDirectory();
+        if (ext != null) base = Directory('${ext.path}/Expenza');
+      } catch (_) {}
+    }
+    base ??= Directory('${(await getApplicationDocumentsDirectory()).path}/Expenza');
+    await base.create(recursive: true);
     return base;
+  }
+
+  /// Saves a report as [fileName] in the export folder and returns its path.
+  /// A same-named file is replaced; one left by an earlier install of the app
+  /// can't be, so the report is saved as "name (2).ext". Falls back to the
+  /// app's own folder if the shared one can't be written.
+  static Future<String> saveReport(String fileName, List<int> bytes) async {
+    final dir = await getDownloadDirectory();
+    try {
+      return (await SharedStorage.writeBytes(dir, fileName, bytes)).path;
+    } catch (e) {
+      debugPrint('ExportDirectoryHelper: saving to ${dir.path} failed ($e)');
+      final own = await appDirectory();
+      if (own.path == dir.path) rethrow;
+      return (await SharedStorage.writeBytes(own, fileName, bytes)).path;
+    }
   }
 
   /// Clean up FlutterExcel.xlsx and old duplicate files

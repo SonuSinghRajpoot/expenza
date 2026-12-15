@@ -1,5 +1,6 @@
 package com.fieldexpensemanager.field_expense_manager
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -7,11 +8,13 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,6 +27,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val PDF_RENDERER_CHANNEL = "com.fieldexpensemanager/pdf_renderer"
     private val APP_UPDATE_CHANNEL = "com.fieldexpensemanager/app_update"
     private val SHARE_CHANNEL = "com.fieldexpensemanager/share"
+    private val STORAGE_CHANNEL = "com.fieldexpensemanager/storage"
 
     /** Saved state flag: the launch intent's share was already taken or ignored. */
     private val KEY_LAUNCH_SHARE_HANDLED = "launch_share_handled"
@@ -84,6 +88,38 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, APP_UPDATE_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getSupportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                else -> result.notImplemented()
+            }
+        }
+
+        // Shared folders (Documents, Download) for backups and reports, and
+        // opening those files in other apps. Neither needs a storage
+        // permission on Android 11+: apps may create files there and read
+        // their own, and FileProvider grants the viewer read access.
+        MethodChannel(messenger, STORAGE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "sharedFolders" -> {
+                    @Suppress("DEPRECATION")
+                    result.success(
+                        mapOf(
+                            "sdkInt" to Build.VERSION.SDK_INT,
+                            "documents" to Environment.getExternalStoragePublicDirectory(
+                                Environment.DIRECTORY_DOCUMENTS,
+                            ).absolutePath,
+                            "downloads" to Environment.getExternalStoragePublicDirectory(
+                                Environment.DIRECTORY_DOWNLOADS,
+                            ).absolutePath,
+                        ),
+                    )
+                }
+                "openFile" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("INVALID_ARGS", "path must not be null", null)
+                    } else {
+                        result.success(openFile(File(path), call.argument<String>("mimeType")))
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -175,6 +211,31 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("NATIVE_ERROR", e.localizedMessage ?: e.toString(), null)
                 }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- storage
+
+    /** Opens [file] in an app that can show it. False if none can, or it's missing. */
+    private fun openFile(file: File, mimeType: String?): Boolean {
+        if (!file.exists()) return false
+        val type = mimeType
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+            ?: "*/*"
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, type)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(view)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            // Not inside a folder FileProvider shares.
+            android.util.Log.w("MainActivity", "Can't open ${file.path}", e)
+            false
         }
     }
 

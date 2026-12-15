@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
+import 'export/export_directory_helper.dart';
+import 'shared_storage.dart';
 
 import '../../data/repositories/trip_repository.dart';
 import '../../data/repositories/user_repository.dart';
@@ -109,46 +110,41 @@ class TripReportBackup {
     return saved;
   }
 
-  /// Human-readable folder of a saved report, e.g. "Internal storage › Expenza".
+  /// Human-readable folder of a saved report, e.g. "Download › Expenza".
   static String folderLabel(String filePath) {
-    final folder = File(filePath).parent.path;
-    const internal = '/storage/emulated/0/';
-    return folder.startsWith(internal)
-        ? 'Internal storage › ${folder.substring(internal.length).replaceAll('/', ' › ')}'
-        : folder;
+    final folder = File(filePath).parent.path.replaceAll('\\', '/');
+    final m = RegExp(r'^/storage/emulated/\d+/(.*)$').firstMatch(folder);
+    if (m == null) return folder;
+    final rel = m.group(1)!;
+    if (rel.startsWith('Android/')) return "Expenza's own folder";
+    return rel.split('/').where((s) => s.isNotEmpty).join(' › ');
   }
 
   /// All folders ExportService may have written reports to, most likely first.
   static Future<List<Directory>> _candidateDirectories() async {
     final dirs = <Directory>[];
     if (!kIsWeb && Platform.isAndroid) {
+      final shared = await SharedStorage.downloads('Expenza');
+      if (shared != null) dirs.add(shared);
+      // Before version 1.2.9 reports went to Internal storage › Expenza.
       dirs.add(Directory('/storage/emulated/0/Expenza'));
-      try {
-        final downloads = await getDownloadsDirectory();
-        if (downloads != null) dirs.add(Directory('${downloads.path}/Expenza'));
-      } catch (_) {}
-      try {
-        final ext = await getExternalStorageDirectory();
-        if (ext != null) dirs.add(Directory('${ext.path}/Expenza'));
-      } catch (_) {}
     }
     try {
-      final docs = await getApplicationDocumentsDirectory();
-      dirs.add(Directory('${docs.path}/Expenza'));
+      dirs.add(await ExportDirectoryHelper.appDirectory());
     } catch (_) {}
     return dirs;
   }
 
+  /// When the newest readable copy of [fileName] (or "name (2)" etc.) was saved.
   static Future<DateTime?> _savedAt(List<Directory> dirs, String fileName) async {
     DateTime? newest;
     for (final dir in dirs) {
-      try {
-        final file = File('${dir.path}/$fileName');
-        if (await file.exists()) {
+      for (final file in await SharedStorage.readableCopies(dir, fileName)) {
+        try {
           final modified = await file.lastModified();
           if (newest == null || modified.isAfter(newest)) newest = modified;
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
     return newest;
   }

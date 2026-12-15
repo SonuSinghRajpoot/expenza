@@ -4,16 +4,17 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/user_profile.dart';
 import '../../models/gemini_key.dart';
 import '../../data/repositories/gemini_repository.dart';
 import '../../data/database/database_helper.dart';
+import 'shared_storage.dart';
 
 /// Manages persistent local backup and auto-restore of all Account & Gemini settings.
-/// Saves to external/public storage (Documents/Expenza and Download/Expenza) so that
-/// configurations survive app uninstalls and can be automatically restored on new installs.
+/// Saves to Documents/Expenza and Download/Expenza so that the settings
+/// survive uninstalling the app. After a reinstall, Android hides those
+/// files from the new install, so restoring then goes through the file picker.
 /// What the last backup attempt achieved.
 enum BackupOutcome {
   /// Written to a file in phone storage (survives reinstalling the app).
@@ -97,76 +98,58 @@ class AccountBackupService {
   static const String _spBackupKey = 'local_account_backup_json';
   bool _isRestoring = false;
 
-  /// Checks and requests storage access for external public directories (Android).
-  Future<bool> ensureStoragePermission() async {
-    if (kIsWeb || !Platform.isAndroid) return true;
-    try {
-      if (await Permission.manageExternalStorage.isGranted) return true;
-      final mStatus = await Permission.manageExternalStorage.request();
-      if (mStatus.isGranted) return true;
+  /// Makes sure the backup can be written to phone storage. Android 11+
+  /// needs no permission (an app may write to Documents and Download and
+  /// read its own files there); Android 10 and older ask for the storage
+  /// permission.
+  Future<bool> ensureStoragePermission() => SharedStorage.canWrite(ask: true);
 
-      // Fallback for older Android versions
-      if (await Permission.storage.isGranted) return true;
-      final sStatus = await Permission.storage.request();
-      return sStatus.isGranted;
-    } catch (e) {
-      debugPrint('AccountBackupService: permission check error: $e');
-      return false;
-    }
-  }
-
-  /// Candidate directory paths for persistent storage on Android and desktop platforms.
-  Future<List<Directory>> _getPersistentCandidateDirs() async {
+  /// Shared folders the backup is written to; it survives uninstalling.
+  Future<List<Directory>> _sharedDirs() async {
+    if (kIsWeb) return const [];
     final dirs = <Directory>[];
-
-    if (kIsWeb) return dirs;
-
-    if (!kIsWeb && Platform.isAndroid) {
-      // 1. Primary external Documents directory (survives app uninstall)
-      final docDir = Directory('/storage/emulated/0/Documents/Expenza');
-      dirs.add(docDir);
-
-      // 2. Primary external Download directory (survives app uninstall)
-      final downloadDir = Directory('/storage/emulated/0/Download/Expenza');
-      dirs.add(downloadDir);
-
-      // 3. Fallback via getExternalStorageDirectory()
-      try {
-        final ext = await getExternalStorageDirectory();
-        if (ext != null) {
-          // Walk up to root /storage/emulated/0/
-          final rootDoc = Directory(
-            p.join(
-              ext.parent.parent.parent.parent.path,
-              'Documents',
-              'Expenza',
-            ),
-          );
-          dirs.add(rootDoc);
-        }
-      } catch (_) {}
-    }
-
-    // Standard application documents directory fallback
-    try {
-      final appDoc = await getApplicationDocumentsDirectory();
-      dirs.add(Directory(p.join(appDoc.path, 'Expenza', 'config')));
-    } catch (_) {}
-
+    final docs = await SharedStorage.documents('Expenza');
+    if (docs != null) dirs.add(docs);
+    final downloads = await SharedStorage.downloads('Expenza');
+    if (downloads != null) dirs.add(downloads);
     return dirs;
   }
 
-  /// Locates the existing backup file across candidate directories.
+  /// The app's own copy (removed with the app).
+  Future<Directory?> _appDir() async {
+    if (kIsWeb) return null;
+    try {
+      final appDoc = await getApplicationDocumentsDirectory();
+      return Directory(p.join(appDoc.path, 'Expenza', 'config'));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The newest backup file this install can read. A backup made by an
+  /// earlier install is hidden from this one by Android; restoring it then
+  /// goes through the file picker.
   Future<File?> getBackupFile() async {
     if (kIsWeb) return null;
-
-    final candidates = await _getPersistentCandidateDirs();
-    for (final dir in candidates) {
+    File? newest;
+    DateTime? newestTime;
+    for (final dir in await _sharedDirs()) {
+      for (final file in await SharedStorage.readableCopies(dir, _configFileName)) {
+        try {
+          final t = await file.lastModified();
+          if (newestTime == null || t.isAfter(newestTime)) {
+            newest = file;
+            newestTime = t;
+          }
+        } catch (_) {}
+      }
+    }
+    if (newest != null) return newest;
+    final own = await _appDir();
+    if (own != null) {
+      final file = File(p.join(own.path, _configFileName));
       try {
-        final file = File(p.join(dir.path, _configFileName));
-        if (await file.exists()) {
-          return file;
-        }
+        if (await file.exists()) return file;
       } catch (_) {}
     }
     return null;
@@ -271,22 +254,30 @@ class AccountBackupService {
 
       if (kIsWeb) return BackupOutcome.savedToFile;
 
-      // Write to persistent external storage directories
-      final candidateDirs = await _getPersistentCandidateDirs();
-      String? savedDir;
-      for (final dir in candidateDirs) {
+      final bytes = utf8.encode(jsonStr);
+
+      // The app's own copy, used if shared storage can't be written.
+      final own = await _appDir();
+      if (own != null) {
         try {
-          if (!await dir.exists()) {
-            await dir.create(recursive: true);
-          }
-          final file = File(p.join(dir.path, _configFileName));
-          await file.writeAsString(jsonStr, flush: true);
-          // Only shared storage survives uninstalling; the app's own
-          // folders don't, so they don't count as a real backup.
-          final shared = dir.path.startsWith('/storage/') && !dir.path.contains('/Android/data/');
-          if (shared) savedDir ??= dir.path;
+          await SharedStorage.writeBytes(own, _configFileName, bytes);
         } catch (e) {
-          debugPrint('AccountBackupService: failed writing to ${dir.path}: $e');
+          debugPrint('AccountBackupService: failed writing to ${own.path}: $e');
+        }
+      }
+
+      // Shared storage (Documents, Download) survives uninstalling; only
+      // that counts as a real backup. Background backups never ask for a
+      // permission (only Android 10 and older would need one).
+      String? savedDir;
+      if (await SharedStorage.canWrite()) {
+        for (final dir in await _sharedDirs()) {
+          try {
+            await SharedStorage.writeBytes(dir, _configFileName, bytes);
+            savedDir ??= dir.path;
+          } catch (e) {
+            debugPrint('AccountBackupService: failed writing to ${dir.path}: $e');
+          }
         }
       }
 
@@ -564,21 +555,6 @@ class AccountBackupService {
         }
       } catch (e) {
         debugPrint('AccountBackupService: failed reading file: $e');
-        // Automatic restores never prompt for permissions (that would open
-        // Android's settings page in the middle of app start). Retry only if
-        // access is already granted.
-        if (!requestPermission && !kIsWeb && Platform.isAndroid) {
-          final granted = await Permission.manageExternalStorage.isGranted ||
-              await Permission.storage.isGranted;
-          if (granted) {
-            try {
-              final content = await file.readAsString();
-              if (content.trim().isNotEmpty) {
-                return jsonDecode(content) as Map<String, dynamic>;
-              }
-            } catch (_) {}
-          }
-        }
       }
     }
 

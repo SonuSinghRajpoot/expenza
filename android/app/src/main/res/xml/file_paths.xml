@@ -3,4 +3,6 @@
     <cache-path name="cache" path="." />
     <external-cache-path name="external_cache" path="." />
     <files-path name="files" path="." />
+    <!-- Reports in Download › Expenza and backups in Documents › Expenza. -->
+    <external-path name="shared" path="." />
 </paths>

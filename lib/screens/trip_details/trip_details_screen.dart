@@ -23,7 +23,7 @@ import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
 
 import '../../core/services/error_handler.dart';
-import '../../core/utils/permission_utils.dart';
+import '../../core/services/shared_storage.dart';
 import '../../widgets/shimmer_loading.dart';
 import 'widgets/trip_list_items.dart';
 import '../dashboard/trip_card.dart';
@@ -912,8 +912,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
 
     try {
       if (type == 'EXCEL' || type == 'PDF') {
-        // Explains, then asks for file access (in context, once per session).
-        await PermissionUtils.ensureAllFilesAccess(context);
+        // Android 10 and older need the storage permission to save to
+        // Download › Expenza; newer versions need none.
+        await SharedStorage.canWrite(ask: true);
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1517,10 +1518,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     style: AppTextStyles.bodyMediumOf(context),
                   ),
                   onTap: () async {
-                    final cameraGranted = await PermissionUtils.requestCamera(parentContext);
-                    if (!cameraGranted || !parentContext.mounted) return;
-                    final galleryGranted = await PermissionUtils.requestGallery(parentContext);
-                    if (!galleryGranted || !parentContext.mounted) return;
                     final paths = await ImageUtils.scanDocument(parentContext);
                     if (ctx.mounted) Navigator.pop(ctx, paths);
                   },
@@ -1542,8 +1539,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     style: AppTextStyles.bodyMediumOf(context),
                   ),
                   onTap: () async {
-                    final granted = await PermissionUtils.requestStorageForFiles(parentContext);
-                    if (!granted || !parentContext.mounted) return;
                     final pdfPath = await ImageUtils.pickPdfFile();
                     if (pdfPath == null || !parentContext.mounted) return;
                     // Each page becomes an image; large PDFs ask first (page limit).

@@ -12,6 +12,7 @@ import '../../models/expense.dart';
 import '../../models/advance.dart';
 import '../../models/user_profile.dart';
 import '../utils/file_download_helper.dart';
+import 'export/export_directory_helper.dart';
 
 class ExportService {
   static final ExportService _instance = ExportService._internal();
@@ -1207,15 +1208,11 @@ class ExportService {
         );
         return null; // Web doesn't return a file path
       } else {
-        final directory = await _getDownloadDirectory();
         final fileName = '${trip.name}_report.xlsx';
-        final path = "${directory.path}/$fileName";
-        
+        final directory = await ExportDirectoryHelper.getDownloadDirectory();
         // Clean up any existing files with the same name or FlutterExcel.xlsx
         await _cleanupOldFiles(directory, fileName);
-        
-        final file = File(path);
-        await file.writeAsBytes(bytes);
+        final path = await ExportDirectoryHelper.saveReport(fileName, bytes);
         
         // Clean up FlutterExcel.xlsx only (do NOT call _cleanupOldFiles here:
         // it would delete the file we just wrote)
@@ -1355,45 +1352,6 @@ class ExportService {
     } catch (e) {
       // Ignore cleanup errors - continue with file creation
     }
-  }
-
-  /// Returns the Expenza folder for exports. Creates it if missing.
-  /// - Android: tries Internal storage > Expenza (/storage/emulated/0/Expenza) first
-  ///   when MANAGE_EXTERNAL_STORAGE is granted; else falls back to app-specific
-  ///   downloads, external, or app documents/Expenza.
-  /// - iOS / others: app documents/Expenza
-  Future<Directory> _getDownloadDirectory() async {
-    Directory base;
-    if (Platform.isAndroid) {
-      try {
-        final root = Directory('/storage/emulated/0/Expenza');
-        await root.create(recursive: true);
-        base = root;
-      } catch (_) {
-        final downloads = await getDownloadsDirectory();
-        if (downloads != null) {
-          base = Directory('${downloads.path}/Expenza');
-        } else {
-          final ext = await getExternalStorageDirectory();
-          if (ext != null) {
-            base = Directory('${ext.path}/Expenza');
-          } else {
-            final appDoc = await getApplicationDocumentsDirectory();
-            base = Directory('${appDoc.path}/Expenza');
-          }
-        }
-        if (!await base.exists()) {
-          await base.create(recursive: true);
-        }
-      }
-    } else {
-      final appDoc = await getApplicationDocumentsDirectory();
-      base = Directory('${appDoc.path}/Expenza');
-      if (!await base.exists()) {
-        await base.create(recursive: true);
-      }
-    }
-    return base;
   }
 
   /// Returns the path to the saved file, or null for web
@@ -1914,12 +1872,7 @@ class ExportService {
       downloadFile(bytes, '${trip.name}_report.pdf', 'application/pdf');
       return null; // Web doesn't return a file path
     } else {
-      final directory = await _getDownloadDirectory();
-      final fileName = '${trip.name}_report.pdf';
-      final path = "${directory.path}/$fileName";
-      final file = File(path);
-      await file.writeAsBytes(bytes);
-      return path;
+      return ExportDirectoryHelper.saveReport('${trip.name}_report.pdf', bytes);
     }
   }
 

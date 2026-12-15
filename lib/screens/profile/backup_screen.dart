@@ -6,7 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/services/account_backup_service.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../core/utils/permission_utils.dart';
+import '../../core/services/shared_storage.dart';
 import '../../providers/gemini_provider.dart';
 import '../../providers/user_provider.dart';
 import 'settings_widgets.dart';
@@ -61,7 +61,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Future<void> _backUp({bool askForAccess = false}) async {
     setState(() => _busy = true);
-    if (askForAccess) await PermissionUtils.ensureAllFilesAccess(context);
+    if (askForAccess) await SharedStorage.canWrite(ask: true);
     final outcome = await _service.syncAccountBackup();
     await _load();
     if (mounted) setState(() => _busy = false);

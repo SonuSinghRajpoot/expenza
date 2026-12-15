@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/share_session.dart';
 import '../core/services/trip_report_backup.dart';
-import '../core/utils/permission_utils.dart';
+import '../core/services/shared_storage.dart';
 import '../core/theme/app_design.dart';
 import '../core/theme/app_text_styles.dart';
 
@@ -353,9 +353,8 @@ class _BackupBeforeUpdateDialogState extends State<BackupBeforeUpdateDialog> {
       _total = widget.advice.tripsToExport.length * 2;
     });
     try {
-      // Same as exporting from a trip: explain, then ask for file access so
-      // reports can go to Internal storage › Expenza.
-      await PermissionUtils.ensureAllFilesAccess(context);
+      // Same as exporting from a trip (asks only on Android 10 and older).
+      await SharedStorage.canWrite(ask: true);
       final paths = await TripReportBackup.generate(
         widget.advice.tripsToExport,
         onProgress: (done, total) {
