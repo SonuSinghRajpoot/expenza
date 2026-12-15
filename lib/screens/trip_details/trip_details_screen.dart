@@ -57,12 +57,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   /// Show only expenses that still need a bill (from the readiness line).
   bool _onlyWithoutBill = false;
 
-  /// Multi-select: ids of the selected expenses (long-press or tap an icon).
+  /// Multi-select: ids of the selected expenses (tap a row's icon).
   final Set<int> _selected = {};
   bool get _selecting => _selected.isNotEmpty;
-
-  /// Reorder mode (from the menu): rows get drag handles.
-  bool _reordering = false;
 
   /// Swiped away, waiting for the database; hidden so the list updates at once.
   final Set<int> _hidden = {};
@@ -170,10 +167,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     );
   }
 
-  void _exitModes() => setState(() {
-        _selected.clear();
-        _reordering = false;
-      });
+  void _exitModes() => setState(_selected.clear);
 
   @override
   void dispose() {
@@ -200,7 +194,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     _selected.removeWhere((id) => visible?.every((e) => e.id != id) ?? true);
 
     return PopScope(
-      canPop: !_selecting && !_reordering,
+      canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _exitModes();
       },
@@ -213,8 +207,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           slivers: [
             if (_selecting)
               _selectionBar(context, visible ?? const [])
-            else if (_reordering)
-              _reorderBar(context)
             else
               SliverAppBar.large(
                 title: Text(
@@ -286,7 +278,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           ],
         ),
       ),
-      floatingActionButton: isActive && !_selecting && !_reordering
+      floatingActionButton: isActive && !_selecting
           ? FloatingActionButton.extended(
               onPressed: () => _navigateToAddExpense(context),
               isExtended: _fabExtended,
@@ -334,22 +326,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           tooltip: 'Delete',
           icon: const Icon(Icons.delete_outline),
           onPressed: () => _deleteExpenses(chosen),
-        ),
-      ],
-    );
-  }
-
-  Widget _reorderBar(BuildContext context) {
-    return SliverAppBar(
-      pinned: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-      surfaceTintColor: Colors.transparent,
-      automaticallyImplyLeading: false,
-      title: const Text('Drag to reorder'),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: FilledButton(onPressed: _exitModes, child: const Text('Done')),
         ),
       ],
     );
@@ -410,12 +386,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             _showEditDialog(context);
           case 'STATUS':
             _changeStatus(context);
-          case 'REORDER':
-            setState(() {
-              _selected.clear();
-              _onlyWithoutBill = false;
-              _reordering = true;
-            });
+
           case 'DELETE':
             _showDeleteTripConfirmation(context);
         }
@@ -429,15 +400,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             contentPadding: EdgeInsets.zero,
           ),
         ),
-        if (_trip.status == 'Active' && (expensesAsync.value?.length ?? 0) > 1)
-          const PopupMenuItem(
-            value: 'REORDER',
-            child: ListTile(
-              leading: Icon(Icons.swap_vert),
-              title: Text('Reorder expenses'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
         const PopupMenuItem(
           value: 'STATUS',
           child: ListTile(
@@ -726,30 +688,19 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     bool isFirst(int i) => groupStart.contains(i);
     bool isLast(int i) => i == shown.length - 1 || groupStart.contains(i + 1);
 
-    Widget row(int i, {bool withHeader = false, Widget? trailing}) {
+    Widget row(int i) {
       final e = shown[i];
-      final selected = _selected.contains(e.id);
-      final canSelect = isActive && !_reordering;
       return ExpenseListItemWidget(
         key: ValueKey('expense_${e.id}'),
         expense: e,
         isFirst: isFirst(i),
         isLast: isLast(i),
-        header: withHeader && isFirst(i) ? DayHeader(date: e.startDate) : null,
-        selected: selected,
-        trailing: trailing,
-        onTap: _reordering
-            ? null
-            : _selecting && canSelect
-                ? () => _toggleSelected(e)
-                : () => _navigateToExpenseDetail(context, e),
-        onLongPress: canSelect
-            ? () {
-                UiFeedback.longPress();
-                setState(() => _selected.contains(e.id) ? _selected.remove(e.id) : _selected.add(e.id!));
-              }
-            : null,
-        onIconTap: canSelect ? () => _toggleSelected(e) : null,
+        selected: _selected.contains(e.id),
+        onTap: _selecting && isActive
+            ? () => _toggleSelected(e)
+            : () => _navigateToExpenseDetail(context, e),
+        // Tap the category icon to select, as in Gmail.
+        onIconTap: isActive ? () => _toggleSelected(e) : null,
       );
     }
 
@@ -783,6 +734,16 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
       );
     }
 
+    /// The day header (when [i] starts a day) above the swipeable row.
+    Widget withDayHeader(int i) {
+      if (!isFirst(i)) return swipeable(i);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [DayHeader(date: shown[i].startDate), swipeable(i)],
+      );
+    }
+
     final slivers = <Widget>[];
     if (shown.isNotEmpty) {
       slivers.add(SliverToBoxAdapter(
@@ -800,8 +761,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         ),
       ));
       const pad = EdgeInsets.symmetric(horizontal: AppDesign.screenHorizontalPadding);
-      if (_reordering) {
-        // Drag a row by its handle (the order used in reports).
+      if (isActive && !_onlyWithoutBill && !_selecting) {
+        // Long-press and drag to reorder (the order used in reports). One
+        // list across all days, so the day headers scroll with it.
         slivers.add(SliverPadding(
           padding: pad,
           sliver: SliverReorderableList(
@@ -818,19 +780,10 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               reordered.insert(newIdx, e);
               ref.read(expensesProvider(_trip.id!).notifier).reorderExpenses(reordered);
             },
-            itemBuilder: (context, i) => KeyedSubtree(
+            itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
               key: ValueKey('drag_${shown[i].id}'),
-              child: row(
-                i,
-                withHeader: true,
-                trailing: ReorderableDragStartListener(
-                  index: i,
-                  child: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(Icons.drag_handle, semanticLabel: 'Drag to reorder'),
-                  ),
-                ),
-              ),
+              index: i,
+              child: withDayHeader(i),
             ),
           ),
         ));

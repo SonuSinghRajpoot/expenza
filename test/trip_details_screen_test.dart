@@ -222,13 +222,13 @@ void main() {
     expect(find.text('Cab'), findsOneWidget);
   });
 
-  testWidgets('long-press selects; the top bar selects all and deletes with Undo', (tester) async {
+  testWidgets('tapping an icon selects; the top bar selects all and deletes with Undo', (tester) async {
     await _pump(tester, _trip('Active'));
-    await tester.longPress(find.text('Cab'));
+    await tester.tap(find.bySemanticsLabel('Select').at(1)); // Cab's icon
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
     expect(find.text('Add expense'), findsNothing); // FAB hidden while selecting
-    await tester.tap(find.text('Lunch').first); // tap adds to the selection
+    await tester.tap(find.text('Lunch').first); // tapping a row adds it
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
     await tester.tap(find.byTooltip('Select all'));
@@ -243,9 +243,9 @@ void main() {
     expect(_expenses.length, 3);
   });
 
-  testWidgets('back clears the selection instead of leaving', (tester) async {
+  testWidgets('clearing the selection brings back the trip bar', (tester) async {
     await _pump(tester, _trip('Active'));
-    await tester.longPress(find.text('Cab'));
+    await tester.tap(find.bySemanticsLabel('Select').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Clear selection'));
     await tester.pumpAndSettle();
@@ -253,17 +253,12 @@ void main() {
     expect(find.text('Add expense'), findsOneWidget);
   });
 
-  testWidgets('Reorder expenses shows drag handles until Done', (tester) async {
+  testWidgets('long-press drags to reorder; long-press does not select', (tester) async {
     await _pump(tester, _trip('Active'));
+    expect(find.byType(ReorderableDelayedDragStartListener), findsNWidgets(3));
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reorder expenses'));
-    await tester.pumpAndSettle();
-    expect(find.text('Drag to reorder'), findsOneWidget);
-    expect(find.byIcon(Icons.drag_handle), findsNWidgets(3));
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.drag_handle), findsNothing);
+    expect(find.text('Reorder expenses'), findsNothing);
   });
 
   testWidgets('Add expense opens the FAB menu', (tester) async {
@@ -280,11 +275,10 @@ void main() {
     expect(find.text('Scan bill'), findsNothing);
   });
 
-  testWidgets('settled trip: no swipe or selection', (tester) async {
+  testWidgets('settled trip: no swipe, selection or drag', (tester) async {
     await _pump(tester, _trip('Settled'));
-    await tester.longPress(find.text('Cab'));
-    await tester.pumpAndSettle();
-    expect(find.text('1 selected'), findsNothing);
+    expect(find.bySemanticsLabel('Select'), findsNothing);
     expect(find.byType(Dismissible), findsNothing);
+    expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
   });
 }

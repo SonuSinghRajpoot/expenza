@@ -221,13 +221,9 @@ class ExpenseListItemWidget extends StatelessWidget {
   /// Puts the date in front of the location, for lists not grouped by day.
   final bool showDate;
 
-  /// Multi-select: long-press a row, or tap its icon, to select it.
-  final VoidCallback? onLongPress;
+  /// Multi-select: tap the row's icon to select it.
   final VoidCallback? onIconTap;
   final bool selected;
-
-  /// Shown at the end of the row, e.g. a drag handle while reordering.
-  final Widget? trailing;
 
   /// Extra line under the title, e.g. the trip name in search results.
   final String? context2;
@@ -240,10 +236,8 @@ class ExpenseListItemWidget extends StatelessWidget {
     this.isLast = true,
     this.header,
     this.showDate = false,
-    this.onLongPress,
     this.onIconTap,
     this.selected = false,
-    this.trailing,
     this.context2,
   });
 
@@ -267,10 +261,9 @@ class ExpenseListItemWidget extends StatelessWidget {
       isFirst: isFirst,
       isLast: isLast,
       onTap: onTap,
-      onLongPress: onLongPress,
       selected: selected,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, trailing == null ? 16 : 4, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
             _LeadingIcon(
@@ -341,7 +334,6 @@ class ExpenseListItemWidget extends StatelessWidget {
                     : const NoBillChip(),
               ],
             ),
-            ?trailing,
           ],
         ),
       ),
