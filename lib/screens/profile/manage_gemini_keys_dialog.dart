@@ -908,8 +908,8 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
         return 'Fast and accurate for receipts and invoices';
       case 'gemini-3.5-flash-lite':
         return 'Fastest and lowest cost; good for clear, simple bills';
-      case 'gemini-4-hydrogen':
-        return 'Recommended: newest generation, best for difficult or multi-page bills';
+      case 'gemini-helium':
+        return 'Recommended: newest model, fast and accurate for all bills';
       default:
         return 'Custom Gemini model';
     }

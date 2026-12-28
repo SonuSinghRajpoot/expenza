@@ -41,7 +41,7 @@ void main() {
         paths: const ['bill.jpg'],
         prepareForTest: () async => ['/bills/a.jpg', '/bills/b.jpg'],
         analyzeForTest: (onStage) {
-          onStage(AiScanStage.askingGeminiWithImages);
+          onStage(AiScanStage.askingGemini);
           return answer.future;
         },
       ),
@@ -71,23 +71,24 @@ void main() {
   });
 
   testWidgets('success shows a summary and the done check', (tester) async {
+    final answer = Completer<Map<String, dynamic>?>();
     await _pump(
       tester,
       AiScanScreen(
         tripId: 1,
         paths: const ['bill.jpg'],
         prepareForTest: () async => ['/bills/a.jpg'],
-        analyzeForTest: (onStage) async {
-          onStage(AiScanStage.readingTextOnPhone);
-          onStage(AiScanStage.askingGeminiWithText);
-          return {'amount': 1250, 'head': 'Food', 'subHead': 'Lunch', 'date': '2026-12-02'};
+        analyzeForTest: (onStage) {
+          onStage(AiScanStage.preparing);
+          onStage(AiScanStage.askingGemini);
+          return answer.future;
         },
       ),
     );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(milliseconds: 950));
-    await tester.pump(const Duration(milliseconds: 600)); // done; hand-over is 900 ms later
+    // Done as soon as the answer is in; the hand-over is 200 ms later.
+    answer.complete({'amount': 1250, 'head': 'Food', 'subHead': 'Lunch', 'date': '2026-12-02'});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('1 picture ready'), findsOneWidget);
     expect(find.text('Read with Gemini'), findsOneWidget);
     expect(find.textContaining('₹1,250'), findsOneWidget);

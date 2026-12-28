@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
@@ -44,11 +45,16 @@ class GeminiService {
     Map<String, List<String>> availableSubHeads,
     String loc, {
     int imageCount = 1,
+    String? ocrText,
   }) {
     final subHeadsBlock = _buildSubHeadsBlock(availableSubHeads);
     final multiPageHint = imageCount > 1
         ? ' Document spans $imageCount pages/images: itinerary, hotel folios, check-in/out and grand totals may appear on any page.'
         : '';
+    final ocrBlock = ocrText == null
+        ? ''
+        : '\n\nText read from the same picture on the phone. It may contain mistakes; where they differ, trust the picture.\n'
+          '--- RECEIPT OCR TEXT ---\n$ocrText';
     return 'Extract from this receipt/document into JSON: head (one of $availableHeads), subHead (MANDATORY: one of SubHeads for the chosen head), amount, date (YYYY-MM-DD), endDate, fromCity, fromCode, toCity, toCode (null if non-travel), pax (number of people; null if not applicable). Do NOT extract notes. $loc\n'
         'SubHeads: $subHeadsBlock\n\n'
         'CRITICAL AMOUNT & DEDUCTION RULES:\n'
@@ -62,32 +68,7 @@ class GeminiService {
         '5. Never return the pre-discount total or base fare when discounts/deductions are present.\n\n'
         'Meal: Breakfast 4-12, Lunch 12-16, Snacks 16-19, Dinner 19-4. No time: infer.\n'
         'Merchant logic: Be smart with merchant names. If Uber, Ola, Rapido, BluSmart, or similar cab/bike keywords appear, infer Travel head with Cab or Bike subHead. Swiggy/Zomato -> Food. OYO/MakeMyTrip (hotels) -> Accommodation. Recurring software/app plans (Google Workspace, Microsoft 365, Adobe, Zoom, Canva, ChatGPT, cloud storage, app store subscriptions) -> Subscription with subHead "Software / App". Use merchant context to infer appropriate head and subHead from the allowed list.\n'
-        'If a field cannot be determined, use null. Do not guess dates or amounts.$multiPageHint';
-  }
-
-  static String _buildTextPrompt(
-    String ocrText,
-    List<String> availableHeads,
-    Map<String, List<String>> availableSubHeads,
-    String loc,
-  ) {
-    final subHeadsBlock = _buildSubHeadsBlock(availableSubHeads);
-    return 'Extract from this receipt text into JSON: head (one of $availableHeads), subHead (MANDATORY: one of SubHeads for the chosen head), amount, date (YYYY-MM-DD), endDate, fromCity, fromCode, toCity, toCode (null if non-travel), pax (number of people; null if not applicable). Do NOT extract notes. $loc\n'
-        'SubHeads: $subHeadsBlock\n\n'
-        'CRITICAL AMOUNT & DEDUCTION RULES:\n'
-        '1. Search for all price figures: Base Fare / Item price, Subtotal, Taxes/GST, Ancillary fees (Convenience fee, Seat selection, Meal add-on, Baggage fee, Service charge), Gross Amount, Discounts, Coupons, Promo Codes, and Amount Paid.\n'
-        '2. ALWAYS return the FINAL NET AMOUNT PAID / TOTAL AMOUNT CHARGED after applying all deductions, discounts, promo codes, cashback, or coupons.\n'
-        '3. For Flight Tickets & Travel Invoices (MakeMyTrip, Indigo, EaseMyTrip, Air India, Cleartrip, IRCTC, etc.):\n'
-        '   - Identify Base Fare vs Gross Total vs Instant Discount vs Convenience/Platform Fee.\n'
-        '   - Return the actual final amount deducted/charged (Total Amount Paid / Net Paid / Amount Charged to Bank/Card/UPI), NOT the gross total or base fare before discount.\n'
-        '4. For Hotel Folios & Restaurant Bills:\n'
-        '   - Return the Net Amount Paid / Balance Settled after applying any advance payment, promo voucher, or coupon.\n'
-        '5. Never return the pre-discount total or base fare when discounts/deductions are present.\n\n'
-        'Meal: Breakfast 4-12, Lunch 12-16, Snacks 16-19, Dinner 19-4. No time: infer.\n'
-        'Merchant logic: Be smart with merchant names. If Uber, Ola, Rapido, BluSmart, or similar cab/bike keywords appear, infer Travel head with Cab or Bike subHead. Swiggy/Zomato -> Food. OYO/MakeMyTrip (hotels) -> Accommodation. Recurring software/app plans (Google Workspace, Microsoft 365, Adobe, Zoom, Canva, ChatGPT, cloud storage, app store subscriptions) -> Subscription with subHead "Software / App". Use merchant context to infer appropriate head and subHead from the allowed list.\n'
-        'If a field cannot be determined, use null. Do not guess dates or amounts.\n\n'
-        '--- RECEIPT OCR TEXT ---\n'
-        '$ocrText';
+        'If a field cannot be determined, use null. Do not guess dates or amounts.$multiPageHint$ocrBlock';
   }
 
   static Map<String, Object?> _buildResponseSchema(
@@ -234,25 +215,40 @@ class GeminiService {
     };
   }
 
-  /// Gemini 3 models are tuned for the default temperature (1.0) and Google
-  /// advises against lowering it. For older models use greedy decoding so the
-  /// same document gives the same answer. Either way, [normalizeResult] makes
-  /// the values the app uses deterministic.
-  static Map<String, Object?> _generationConfig(
+  /// The generation number in a model name (3 for gemini-3.8-flash), or null
+  /// for names without one, such as gemini-helium.
+  static int? _generation(String model) =>
+      int.tryParse(RegExp(r'^gemini-(\d+)').firstMatch(model.toLowerCase())?.group(1) ?? '');
+
+  /// How hard the model thinks before answering. Helium and the Gemini 4
+  /// models default to "high", which is slow for reading a bill, so they are
+  /// asked for "medium". Other models keep their own default (medium or less);
+  /// models before Gemini 3 reject the setting.
+  static Map<String, Object?> thinkingConfig(String model) {
+    final isHelium = model.toLowerCase().startsWith('gemini-helium');
+    if (!isHelium && _generation(model) != 4) return const {};
+    return const {
+      'thinkingConfig': {'thinkingLevel': 'MEDIUM'},
+    };
+  }
+
+  /// Gemini 3 and newer models are tuned for the default temperature (1.0) and
+  /// Google advises against lowering it. For older models use greedy decoding
+  /// so the same document gives the same answer. Either way, [normalizeResult]
+  /// makes the values the app uses deterministic.
+  @visibleForTesting
+  static Map<String, Object?> generationConfig(
     String model,
     List<String> availableHeads,
     Map<String, List<String>> availableSubHeads,
   ) {
-    // Gemini 3 and newer (e.g. gemini-4-hydrogen).
-    final major = int.tryParse(
-          RegExp(r'^gemini-(\d+)').firstMatch(model.toLowerCase())?.group(1) ?? '',
-        ) ??
-        0;
-    final isGemini3 = major >= 3;
+    final generation = _generation(model);
+    final isOld = generation != null && generation < 3;
     return {
       'candidateCount': 1,
-      if (!isGemini3) 'temperature': 0.0,
-      if (!isGemini3) 'topK': 1,
+      if (isOld) 'temperature': 0.0,
+      if (isOld) 'topK': 1,
+      ...thinkingConfig(model),
       'responseMimeType': 'application/json',
       'responseSchema': _buildResponseSchema(availableHeads, availableSubHeads),
     };
@@ -278,82 +274,19 @@ class GeminiService {
     }
   }
 
-  Future<Map<String, dynamic>?> _analyzeFromText(
-    String apiKey,
-    String ocrText,
-    List<String> availableHeads,
-    Map<String, List<String>> availableSubHeads,
-    List<String>? tripLocations, {
-    String? modelName,
-  }) async {
+  /// Text read on the phone from a single photo, or null when there is too
+  /// little to help or it takes too long.
+  static Future<String?> _readTextOnPhone(String path) async {
     try {
-      final selectedModel = (modelName != null && modelName.trim().isNotEmpty)
-          ? modelName.trim()
-          : GeminiRepository.defaultModel;
-
-      final client = GeminiClient(apiKey: apiKey, model: selectedModel);
-      final config = _generationConfig(selectedModel, availableHeads, availableSubHeads);
-
-      final prompt = _buildTextPrompt(
-        ocrText,
-        availableHeads,
-        availableSubHeads,
-        _buildLocationBlock(tripLocations),
-      );
-
-      final rawText = await client.generate(
-        [GeminiClient.text(prompt)],
-        generationConfig: config,
-      );
-      if (rawText == null || rawText.isEmpty) {
-        return null;
-      }
-      return _parseJsonResponse(rawText);
-    } catch (e) {
-      debugPrint('GeminiService._analyzeFromText error: $e');
+      final text = await OcrService.extractTextFromImagePath(path).timeout(const Duration(seconds: 3));
+      return OcrService.isOcrSufficient(text) ? text : null;
+    } catch (_) {
       return null;
     }
   }
 
-  Future<Map<String, dynamic>?> _analyzeFromImage(
-    String apiKey,
-    List<String> imagePaths,
-    List<String> availableHeads,
-    Map<String, List<String>> availableSubHeads,
-    List<String>? tripLocations, {
-    String? modelName,
-  }) async {
-    try {
-      final selectedModel = (modelName != null && modelName.trim().isNotEmpty)
-          ? modelName.trim()
-          : GeminiRepository.defaultModel;
-
-      final client = GeminiClient(apiKey: apiKey, model: selectedModel);
-      final config = _generationConfig(selectedModel, availableHeads, availableSubHeads);
-      // Support multi-page hotel folios and itinerary tickets up to 6 pages
-      final toSend = imagePaths.take(6).toList();
-      final parts = <Map<String, Object?>>[GeminiClient.text(_buildImagePrompt(
-        availableHeads, availableSubHeads,
-        _buildLocationBlock(tripLocations),
-        imageCount: toSend.length,
-      ))];
-      for (final path in toSend) {
-        final bytes = await compute(_shrinkForGemini, await XFile(path).readAsBytes());
-        parts.add(GeminiClient.image('image/jpeg', bytes));
-      }
-      final rawText = await client.generate(parts, generationConfig: config);
-      if (rawText == null || rawText.isEmpty) {
-        debugPrint('GeminiService: empty response');
-        return null;
-      }
-      return _parseJsonResponse(rawText);
-    } catch (e, st) {
-      debugPrint('GeminiService._analyzeFromImage error: $e');
-      debugPrint('GeminiService stack: $st');
-      return null;
-    }
-  }
-
+  /// Reads a bill with one Gemini request: the page images (up to 6), plus the
+  /// text read on the phone for a single photo.
   Future<Map<String, dynamic>?> analyzeBill({
     required String apiKey,
     required List<String> imagePaths,
@@ -362,54 +295,53 @@ class GeminiService {
     List<String>? tripLocations,
     String? modelName,
     void Function(AiScanStage stage)? onStage,
+    @visibleForTesting http.Client? httpClient,
+    @visibleForTesting Future<String?> Function(String path)? readText,
   }) async {
     if (imagePaths.isEmpty) return null;
+    try {
+      final model = (modelName != null && modelName.trim().isNotEmpty)
+          ? modelName.trim()
+          : GeminiRepository.defaultModel;
+      // Support multi-page hotel folios and itinerary tickets up to 6 pages
+      final toSend = imagePaths.take(6).toList();
+      // Pages rendered from a PDF are sharp already; only photos get the extra text.
+      final useOcr = toSend.length == 1 && !kIsWeb && !ImageUtils.isRenderedPdfPage(toSend.first);
 
-    // Smart Hybrid Pipeline: Try fast on-device OCR first for a single photo of a
-    // printed receipt. Pages rendered from a PDF always use Vision, because
-    // tickets and invoices need the layout to tell origin from destination.
-    if (imagePaths.length == 1 &&
-        !kIsWeb &&
-        !ImageUtils.isRenderedPdfPage(imagePaths.first)) {
-      try {
-        onStage?.call(AiScanStage.readingTextOnPhone);
-        final ocrText = await OcrService.extractTextFromImagePath(imagePaths.first);
-        if (ocrText != null && OcrService.isOcrSufficient(ocrText)) {
-          onStage?.call(AiScanStage.askingGeminiWithText);
-          debugPrint('GeminiService: High quality OCR text extracted (${ocrText.length} chars), using fast text prompt');
-          final result = await _analyzeFromText(
-            apiKey,
-            ocrText,
+      onStage?.call(AiScanStage.preparing);
+      final watch = Stopwatch()..start();
+      // Shrink all pages at once, and read the text at the same time.
+      final ocr = useOcr ? (readText ?? _readTextOnPhone)(toSend.first) : Future<String?>.value();
+      final images = await Future.wait([
+        for (final path in toSend)
+          XFile(path).readAsBytes().then((bytes) => compute(_shrinkForGemini, bytes)),
+      ]);
+      final ocrText = await ocr;
+      if (kDebugMode) {
+        debugPrint('AI-Scan timing: ${images.length} image(s) ready in ${watch.elapsedMilliseconds} ms '
+            '(${images.fold<int>(0, (n, b) => n + b.length) ~/ 1024} KB, phone text: ${ocrText?.length ?? 0} chars)');
+      }
+
+      onStage?.call(AiScanStage.askingGemini);
+      final rawText = await GeminiClient(apiKey: apiKey, model: model, httpClient: httpClient).generate(
+        [
+          GeminiClient.text(_buildImagePrompt(
             availableHeads,
             availableSubHeads,
-            tripLocations,
-            modelName: modelName,
-          );
-          // Accept the text result only when the core fields are present;
-          // otherwise use Vision so a partial answer is never returned.
-          if (result != null &&
-              result['amount'] != null &&
-              result['date'] != null &&
-              result['head'] != null) {
-            return result;
-          }
-          debugPrint('GeminiService: Text analysis incomplete, falling back to Vision');
-        }
-      } catch (e) {
-        debugPrint('GeminiService: OCR check failed ($e), falling back to Vision');
-      }
+            _buildLocationBlock(tripLocations),
+            imageCount: toSend.length,
+            ocrText: ocrText,
+          )),
+          for (final bytes in images) GeminiClient.image('image/jpeg', bytes),
+        ],
+        generationConfig: generationConfig(model, availableHeads, availableSubHeads),
+      );
+      return _parseJsonResponse(rawText);
+    } catch (e, st) {
+      debugPrint('GeminiService.analyzeBill error: $e');
+      debugPrint('GeminiService stack: $st');
+      return null;
     }
-
-    // Multimodal Vision Fallback & Multi-page document handling
-    onStage?.call(AiScanStage.askingGeminiWithImages);
-    return _analyzeFromImage(
-      apiKey,
-      imagePaths,
-      availableHeads,
-      availableSubHeads,
-      tripLocations,
-      modelName: modelName,
-    );
   }
 
   /// Performs a lightweight connectivity test with the given API key and model.
@@ -429,7 +361,7 @@ class GeminiService {
 
     try {
       final text = await GeminiClient(apiKey: key, model: selectedModel)
-          .generate([GeminiClient.text('Ping')]);
+          .generate([GeminiClient.text('Ping')], generationConfig: thinkingConfig(selectedModel));
 
       if (text != null && text.isNotEmpty) {
         return (
@@ -485,15 +417,11 @@ class GeminiService {
 
 /// What [GeminiService.analyzeBill] is doing, for progress on screen.
 enum AiScanStage {
-  /// On-device text recognition of a single photo.
-  readingTextOnPhone,
+  /// Shrinking the pages and reading a photo's text on the phone.
+  preparing,
 
-  /// The recognised text was enough; Gemini is reading it.
-  askingGeminiWithText,
-
-  /// The page images are being sent to Gemini (PDFs, several pages, or
-  /// photos whose text could not be read on the phone).
-  askingGeminiWithImages,
+  /// Gemini is reading the bill (one request).
+  askingGemini,
 }
 
 /// Shrinks a bill image to at most 1280 px as JPEG for upload. Runs on a

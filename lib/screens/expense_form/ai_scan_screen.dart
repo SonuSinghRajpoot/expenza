@@ -96,7 +96,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   /// Gemini returns every field in one answer, so the step says so instead
   /// of suggesting separate look-ups.
   static const _geminiReading = 'Reading amount, date, city and category in one go';
-  static const _checkingText = 'Checking the text on your phone';
+  static const _gettingReady = 'Getting the bill ready to send';
   static const _stillWorking = 'Still working… a slow connection can take a little longer';
 
   /// Shows [_stillWorking] if Gemini takes a while.
@@ -105,9 +105,9 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
   @override
   void initState() {
     super.initState();
-    // Start once the route has faded in, so the first frames stay smooth.
+    // A moment for the first frames; the heavy work runs off the UI thread.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 250), _start);
+      Future.delayed(const Duration(milliseconds: 100), _start);
     });
   }
 
@@ -119,13 +119,6 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
 
   void _set(VoidCallback fn) {
     if (mounted) setState(fn);
-  }
-
-  /// Runs [work] but keeps the step on screen for at least [min], so quick
-  /// steps are still readable instead of flickering past.
-  Future<T> _paced<T>(Future<T> work, [Duration min = const Duration(milliseconds: 550)]) async {
-    final results = await Future.wait<dynamic>([work, Future.delayed(min)]);
-    return results.first as T;
   }
 
   Future<void> _start() async {
@@ -150,9 +143,8 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
           _prepare.state = _StepState.active;
           _prepare.detail = hasPdf ? 'Turning PDF pages into pictures' : 'Optimising the photo';
         });
-        final images = await _paced(
-          widget.prepareForTest?.call() ?? PdfImport.toImages(context, widget.paths, displayNames: widget.displayNames),
-        );
+        final images = await (widget.prepareForTest?.call() ??
+            PdfImport.toImages(context, widget.paths, displayNames: widget.displayNames));
         if (!mounted || run != _run) return;
         if (images == null) {
           // Cancelled at the PDF page-limit question.
@@ -178,8 +170,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       var tripCities = const <String>[];
       // Only categories turned on in Settings › Categories.
       final categories = ref.read(categorySettingsProvider);
-      // Gemini's own stages (an on-phone text check for single photos,
-      // then text or images to Gemini) all show as one step.
+      // Getting the pages ready and the one Gemini request show as one step.
       void onStage(AiScanStage stage) {
         if (!mounted || run != _run) return;
         _set(() => _showGeminiStage(stage));
@@ -211,7 +202,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
           onStage: onStage,
         );
       }
-      final result = await _paced(analysis, const Duration(milliseconds: 900));
+      final result = await analysis;
       _slowTimer?.cancel();
       if (!mounted || run != _run || _leaving) return;
 
@@ -230,17 +221,13 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       _set(() {
         _gemini.state = _StepState.done;
         _gemini.detail = 'Read with $model';
-        _fill.state = _StepState.active;
-      });
-      await Future.delayed(const Duration(milliseconds: 450));
-      if (!mounted || run != _run || _leaving) return;
-      _set(() {
         _fill.state = _StepState.done;
         _fill.detail = _summary(normalized);
         _finished = true;
         UiFeedback.success();
       });
-      await Future.delayed(const Duration(milliseconds: 900));
+      // Just long enough to see the check mark before the form fades in.
+      await Future.delayed(const Duration(milliseconds: 200));
       if (!mounted || run != _run || _leaving) return;
       _openForm(normalized);
     } catch (e) {
@@ -251,12 +238,12 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
     }
   }
 
-  /// Shows what is really happening: the on-phone text check, then the one
+  /// Shows what is really happening: getting the pages ready, then the one
   /// Gemini request. After 8 s of Gemini, a "still working" note.
   void _showGeminiStage(AiScanStage stage) {
     _gemini.state = _StepState.active;
-    if (stage == AiScanStage.readingTextOnPhone) {
-      _gemini.detail = _checkingText;
+    if (stage == AiScanStage.preparing) {
+      _gemini.detail = _gettingReady;
       return;
     }
     if (_gemini.detail == _geminiReading || _gemini.detail == _stillWorking) return;

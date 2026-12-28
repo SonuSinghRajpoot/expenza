@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Minimal client for the Gemini API's `generateContent` REST endpoint.
@@ -28,6 +28,7 @@ class GeminiClient {
       ],
       'generationConfig': ?generationConfig,
     };
+    final watch = Stopwatch()..start();
     final response = await _http
         .post(
           Uri.parse('$_base/${Uri.encodeComponent(model)}:generateContent'),
@@ -41,6 +42,11 @@ class GeminiClient {
       final message = error is Map ? '${error['message'] ?? ''}' : response.body;
       final status = error is Map ? '${error['status'] ?? ''}' : '';
       throw GeminiApiException(response.statusCode, status, message);
+    }
+    if (kDebugMode) {
+      final usage = decoded?['usageMetadata'];
+      debugPrint('AI-Scan timing: $model answered in ${watch.elapsedMilliseconds} ms'
+          '${usage is Map ? ' (tokens: ${usage['promptTokenCount']} in, ${usage['thoughtsTokenCount'] ?? 0} thinking, ${usage['candidatesTokenCount']} out)' : ''}');
     }
     return textOf(decoded);
   }

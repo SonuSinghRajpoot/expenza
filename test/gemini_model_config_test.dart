@@ -10,16 +10,16 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('returns default model (gemini-4-hydrogen) when no model is saved', () async {
+    test('returns default model (gemini-helium) when no model is saved', () async {
       final repo = GeminiRepository();
       final model = await repo.getSelectedModel();
       expect(model, equals(GeminiRepository.defaultModel));
-      expect(model, equals('gemini-4-hydrogen'));
+      expect(model, equals('gemini-helium'));
     });
 
     test('preset models are the current Gemini lineup, with no retired ones', () {
       final presets = GeminiRepository.presetModels;
-      expect(presets, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+      expect(presets, ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']);
       for (final m in presets) {
         expect(GeminiRepository.isRetired(m), isFalse, reason: m);
       }
@@ -36,19 +36,30 @@ void main() {
       for (final retired in ['gemini-3.7-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-4-argon']) {
         SharedPreferences.setMockInitialValues({'gemini_model_version': retired});
         final repo = GeminiRepository();
-        expect(await repo.getSelectedModel(), 'gemini-4-hydrogen', reason: retired);
+        expect(await repo.getSelectedModel(), 'gemini-helium', reason: retired);
         // and stays moved
-        expect(await repo.getSelectedModel(), 'gemini-4-hydrogen');
+        expect(await repo.getSelectedModel(), 'gemini-helium');
       }
     });
 
-    test('the old default (3.8 Flash) moves to Gemini 4 once', () async {
-      SharedPreferences.setMockInitialValues({'gemini_model_version': 'gemini-3.8-flash'});
-      final repo = GeminiRepository();
-      expect(await repo.getSelectedModel(), 'gemini-4-hydrogen');
-      // Choosing 3.8 Flash again afterwards is kept.
-      await repo.setSelectedModel('gemini-3.8-flash');
-      expect(await repo.getSelectedModel(), 'gemini-3.8-flash');
+    test('earlier defaults move to Helium once', () async {
+      for (final old in ['gemini-3.8-flash', 'gemini-4-hydrogen']) {
+        SharedPreferences.setMockInitialValues({'gemini_model_version': old});
+        final repo = GeminiRepository();
+        expect(await repo.getSelectedModel(), 'gemini-helium', reason: old);
+        // Choosing it again afterwards is kept.
+        await repo.setSelectedModel(old);
+        expect(await repo.getSelectedModel(), old);
+      }
+    });
+
+    test('Hydrogen from the previous build moves; 3.8 Flash chosen on purpose stays', () async {
+      SharedPreferences.setMockInitialValues(
+          {'gemini_model_version': 'gemini-4-hydrogen', 'gemini_default_moved_to_v4': true});
+      expect(await GeminiRepository().getSelectedModel(), 'gemini-helium');
+      SharedPreferences.setMockInitialValues(
+          {'gemini_model_version': 'gemini-3.8-flash', 'gemini_default_moved_to_v4': true});
+      expect(await GeminiRepository().getSelectedModel(), 'gemini-3.8-flash');
     });
 
     test('can save and retrieve a custom/future model', () async {

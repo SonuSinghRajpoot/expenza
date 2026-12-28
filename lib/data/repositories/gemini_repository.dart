@@ -12,18 +12,21 @@ class GeminiRepository {
 
   /// Gemini models offered in Profile → Gemini AI (Google's current lineup,
   /// December 2026). Any other model name can still be entered by hand.
-  /// Gemini 4 Hydrogen: Google's recommended model for new projects, and the
-  /// Gemini 4 model available on the free tier.
-  static const String defaultModel = 'gemini-4-hydrogen';
+  /// Gemini Helium: Google's fast general-purpose model (successor to Gemini 4
+  /// Hydrogen), available on the free tier.
+  static const String defaultModel = 'gemini-helium';
   static const List<String> presetModels = [
-    'gemini-4-hydrogen',
+    'gemini-helium',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
   ];
 
-  /// The default before Gemini 4. A saved choice of it is moved to
-  /// [defaultModel] once, since most people never picked it themselves.
-  static const String previousDefault = 'gemini-3.8-flash';
+  /// Earlier defaults. A saved choice of one is moved to [defaultModel] once,
+  /// since most people never picked it themselves.
+  static const Set<String> previousDefaults = {'gemini-3.8-flash', 'gemini-4-hydrogen'};
+  static const String _movedToHeliumKey = 'gemini_default_moved_to_helium';
+
+  /// Set by an earlier version when 3.8 Flash was chosen on purpose.
   static const String _movedToV4Key = 'gemini_default_moved_to_v4';
 
   /// Models Google has retired or redirects to a newer one. A saved choice of
@@ -45,8 +48,11 @@ class GeminiRepository {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_modelKey);
     if (saved != null && saved.trim().isNotEmpty) {
-      if (saved.trim() == previousDefault && !(prefs.getBool(_movedToV4Key) ?? false)) {
-        await prefs.setBool(_movedToV4Key, true);
+      final chose38 = saved.trim() == 'gemini-3.8-flash' && (prefs.getBool(_movedToV4Key) ?? false);
+      if (previousDefaults.contains(saved.trim()) &&
+          !chose38 &&
+          !(prefs.getBool(_movedToHeliumKey) ?? false)) {
+        await prefs.setBool(_movedToHeliumKey, true);
         await prefs.setString(_modelKey, defaultModel);
         return defaultModel;
       }
@@ -62,7 +68,7 @@ class GeminiRepository {
 
   Future<void> setSelectedModel(String model) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_movedToV4Key, true); // an explicit choice is kept
+    await prefs.setBool(_movedToHeliumKey, true); // an explicit choice is kept
     await prefs.setString(_modelKey, model.trim());
     await AccountBackupService().syncAccountBackup(activeModel: model.trim());
   }

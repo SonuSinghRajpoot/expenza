@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 /// On-device OCR and sufficiency checks for receipt text.
-/// Used to decide whether to send text-only (cheap) or image (fallback) to Gemini.
+/// The text goes to Gemini together with the picture, to help it read a photo.
 class OcrService {
   static const int _minOcrLength = 80;
 
@@ -27,7 +27,7 @@ class OcrService {
     }
   }
 
-  /// Returns true if [text] is good enough to send to Gemini as text-only input.
+  /// Returns true if [text] is enough to be worth sending to Gemini with the picture.
   /// Requires: non-null, non-empty, length >= 80, and at least one digit.
   static bool isOcrSufficient(String? text) {
     if (text == null || text.isEmpty) return false;
