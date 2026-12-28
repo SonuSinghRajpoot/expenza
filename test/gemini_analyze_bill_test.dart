@@ -64,7 +64,7 @@ void main() {
     expect(requests, hasLength(1)); // no second request for the missing amount
     expect(parts(), hasLength(2));
     expect(parts().first['text'], contains('TOTAL 450'));
-    expect(requests.single['generationConfig']['thinkingConfig'], {'thinkingLevel': 'MEDIUM'});
+    expect(requests.single['generationConfig']['thinkingConfig'], {'thinkingLevel': 'LOW'});
   });
 
   test('a failed request is not repeated', () async {
@@ -83,9 +83,9 @@ void main() {
 
   test('thinking and temperature suit each model', () {
     Map<String, Object?> config(String m) => GeminiService.generationConfig(m, _heads, _subHeads);
-    const medium = {'thinkingLevel': 'MEDIUM'};
-    expect(config('gemini-helium')['thinkingConfig'], medium);
-    expect(config('gemini-4-hydrogen')['thinkingConfig'], medium);
+    const low = {'thinkingLevel': 'LOW'};
+    expect(config('gemini-helium')['thinkingConfig'], low);
+    expect(config('gemini-4-hydrogen')['thinkingConfig'], low);
     expect(config('gemini-3.5-flash-lite'), isNot(contains('thinkingConfig')));
     expect(config('gemini-helium'), isNot(contains('temperature')));
     expect(config('gemini-2.5-flash-lite')['temperature'], 0.0);

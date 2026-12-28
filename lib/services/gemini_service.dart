@@ -222,13 +222,14 @@ class GeminiService {
 
   /// How hard the model thinks before answering. Helium and the Gemini 4
   /// models default to "high", which is slow for reading a bill, so they are
-  /// asked for "medium". Other models keep their own default (medium or less);
-  /// models before Gemini 3 reject the setting.
+  /// asked for "low" (at "medium", most of the wait was thinking). Other
+  /// models keep their own default (medium or less); models before Gemini 3
+  /// reject the setting.
   static Map<String, Object?> thinkingConfig(String model) {
     final isHelium = model.toLowerCase().startsWith('gemini-helium');
     if (!isHelium && _generation(model) != 4) return const {};
     return const {
-      'thinkingConfig': {'thinkingLevel': 'MEDIUM'},
+      'thinkingConfig': {'thinkingLevel': 'LOW'},
     };
   }
 
