@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/gemini_key.dart';
 import '../data/repositories/gemini_repository.dart';
+import '../services/gemini_models.dart';
 
 final geminiRepositoryProvider = Provider((ref) => GeminiRepository());
 
@@ -85,3 +88,51 @@ class GeminiModelNotifier extends AsyncNotifier<String> {
   }
 }
 
+/// The thinking level picked for each model.
+final geminiThinkingProvider =
+    AsyncNotifierProvider<GeminiThinkingNotifier, Map<String, ThinkingLevel>>(GeminiThinkingNotifier.new);
+
+class GeminiThinkingNotifier extends AsyncNotifier<Map<String, ThinkingLevel>> {
+  @override
+  Future<Map<String, ThinkingLevel>> build() async {
+    final saved = await ref.watch(geminiRepositoryProvider).getThinkingLevels();
+    return {
+      for (final e in saved.entries) e.key: ?ThinkingLevel.fromName(e.value),
+    };
+  }
+
+  Future<void> setLevel(String model, ThinkingLevel level) async {
+    state = AsyncData({...?state.value, model: level});
+    await ref.read(geminiRepositoryProvider).setThinkingLevel(model, level.name);
+  }
+}
+
+/// The models to choose from. [live] is false when Google's list could not be
+/// loaded and the last saved (or built-in) list is shown instead.
+typedef GeminiModelList = ({List<GeminiModelInfo> models, bool live});
+
+/// Loaded from Google each time the model page opens.
+final geminiModelListProvider = FutureProvider.autoDispose<GeminiModelList>((ref) async {
+  final repository = ref.watch(geminiRepositoryProvider);
+  final keys = await ref.watch(geminiKeysProvider.future);
+  final key = keys.where((k) => k.isActive).firstOrNull;
+  if (key != null) {
+    try {
+      final models = await GeminiModels.fetch(key.apiKey);
+      if (models.isNotEmpty) {
+        await repository.saveModelList(jsonEncode([for (final m in models) m.toMap()]));
+        return (models: models, live: true);
+      }
+    } catch (_) {}
+  }
+  try {
+    final saved = jsonDecode(await repository.getSavedModelList() ?? '[]') as List;
+    if (saved.isNotEmpty) {
+      return (
+        models: [for (final m in saved) GeminiModelInfo.fromMap(Map<String, dynamic>.from(m as Map))],
+        live: false,
+      );
+    }
+  } catch (_) {}
+  return (models: GeminiModels.builtIn, live: false);
+});

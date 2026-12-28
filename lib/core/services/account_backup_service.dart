@@ -242,6 +242,7 @@ class AccountBackupService {
         'user_profile': currentProfile?.toMap(),
         'gemini_config': {
           'active_model': currentModel ?? GeminiRepository.defaultModel,
+          'thinking_levels': await GeminiRepository().getThinkingLevels(),
           'keys': currentKeys.map((k) => k.toMap()).toList(),
         },
       };
@@ -508,6 +509,12 @@ class AccountBackupService {
       if (restoredModel != null && restoredModel.isNotEmpty) {
         try {
           await GeminiRepository().setSelectedModel(restoredModel);
+        } catch (_) {}
+      }
+      if (geminiMap['thinking_levels'] is Map) {
+        try {
+          await GeminiRepository()
+              .saveThinkingLevels(Map<String, String>.from(geminiMap['thinking_levels'] as Map));
         } catch (_) {}
       }
 

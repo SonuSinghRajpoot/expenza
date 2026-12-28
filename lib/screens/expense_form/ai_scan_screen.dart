@@ -15,6 +15,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../data/repositories/gemini_repository.dart';
 import '../../providers/gemini_provider.dart';
 import '../../providers/trip_provider.dart';
+import '../../services/gemini_models.dart';
 import '../../services/gemini_service.dart';
 import '../dashboard/trip_card.dart' show formatInr, tripStatusColor;
 import 'expense_form.dart';
@@ -187,6 +188,9 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
           return;
         }
         model = await ref.read(geminiModelProvider.future).catchError((_) => GeminiRepository.defaultModel);
+        final thinking = await ref
+            .read(geminiThinkingProvider.future)
+            .catchError((_) => const <String, ThinkingLevel>{});
         try {
           final trips = await ref.read(tripListProvider.future);
           tripCities = trips.firstWhereOrNull((t) => t.id == widget.tripId)?.cities ?? const [];
@@ -199,6 +203,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
           availableSubHeads: categories.enabledSubHeadMap,
           tripLocations: tripCities,
           modelName: model,
+          thinkingLevel: thinking[model],
           onStage: onStage,
         );
       }

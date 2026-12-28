@@ -73,6 +73,37 @@ class GeminiRepository {
     await AccountBackupService().syncAccountBackup(activeModel: model.trim());
   }
 
+  static const String _thinkingKey = 'gemini_thinking_levels';
+  static const String _modelListKey = 'gemini_model_list';
+
+  /// The thinking level the user picked for each model, by level name.
+  /// Models without an entry use the recommended level.
+  Future<Map<String, String>> getThinkingLevels() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      return Map<String, String>.from(jsonDecode(prefs.getString(_thinkingKey) ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Replaces all saved levels (used when restoring a backup).
+  Future<void> saveThinkingLevels(Map<String, String> levels) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_thinkingKey, jsonEncode(levels));
+  }
+
+  Future<void> setThinkingLevel(String model, String level) async {
+    await saveThinkingLevels({...await getThinkingLevels(), model.trim(): level});
+    await AccountBackupService().syncAccountBackup();
+  }
+
+  /// The last model list loaded from Google (JSON), for use without internet.
+  Future<String?> getSavedModelList() async => (await SharedPreferences.getInstance()).getString(_modelListKey);
+
+  Future<void> saveModelList(String json) async =>
+      (await SharedPreferences.getInstance()).setString(_modelListKey, json);
+
   Future<List<GeminiKey>> getKeys() async {
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();

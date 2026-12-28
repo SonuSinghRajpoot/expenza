@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:field_expense_manager/services/gemini_models.dart';
 import 'package:field_expense_manager/services/gemini_service.dart';
 
 const _heads = ['Food', 'Travel'];
@@ -81,12 +82,46 @@ void main() {
     expect(widths, [1280, 300, 400]);
   });
 
+  test('a rejected thinking level is retried once with the model default', () async {
+    final sent = <Map<String, dynamic>>[];
+    final result = await GeminiService().analyzeBill(
+      apiKey: 'k',
+      imagePaths: [page('a.jpg', 200)],
+      availableHeads: _heads,
+      availableSubHeads: _subHeads,
+      readText: (_) async => null,
+      httpClient: MockClient((req) async {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        sent.add(body);
+        if ((body['generationConfig'] as Map).containsKey('thinkingConfig')) {
+          return http.Response(
+            jsonEncode({'error': {'status': 'INVALID_ARGUMENT', 'message': 'Thinking level LOW is not supported.'}}),
+            400,
+          );
+        }
+        return http.Response(
+          jsonEncode({'candidates': [{'content': {'parts': [{'text': '{"head":"Food"}'}]}}]}),
+          200,
+        );
+      }),
+    );
+    expect(result, {'head': 'Food'});
+    expect(sent, hasLength(2));
+  });
+
   test('thinking and temperature suit each model', () {
     Map<String, Object?> config(String m) => GeminiService.generationConfig(m, _heads, _subHeads);
     const low = {'thinkingLevel': 'LOW'};
     expect(config('gemini-helium')['thinkingConfig'], low);
     expect(config('gemini-4-hydrogen')['thinkingConfig'], low);
-    expect(config('gemini-3.5-flash-lite'), isNot(contains('thinkingConfig')));
+    expect(config('gemini-3.5-flash-lite')['thinkingConfig'], {'thinkingLevel': 'MINIMAL'});
+    expect(config('gemini-5-new'), isNot(contains('thinkingConfig')));
+    // The user's pick wins, unless the model does not accept it.
+    Object? picked(String m, ThinkingLevel l) =>
+        (GeminiService.generationConfig(m, _heads, _subHeads, l)['thinkingConfig'] as Map?)?['thinkingLevel'];
+    expect(picked('gemini-helium', ThinkingLevel.xhigh), 'XHIGH');
+    expect(picked('gemini-3.8-flash', ThinkingLevel.low), 'LOW');
+    expect(picked('gemini-3.8-flash', ThinkingLevel.minimal), 'MEDIUM');
     expect(config('gemini-helium'), isNot(contains('temperature')));
     expect(config('gemini-2.5-flash-lite')['temperature'], 0.0);
     expect(config('gemini-2.5-flash-lite'), isNot(contains('thinkingConfig')));

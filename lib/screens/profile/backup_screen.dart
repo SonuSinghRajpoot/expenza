@@ -83,6 +83,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       ref.invalidate(userProfileProvider);
       ref.invalidate(geminiKeysProvider);
       ref.invalidate(geminiModelProvider);
+      ref.invalidate(geminiThinkingProvider);
       await _load();
       _snack(result.message ?? 'Profile and Gemini settings restored.');
     } else {

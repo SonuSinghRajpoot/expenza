@@ -12,6 +12,7 @@ import '../core/utils/indian_city_resolver.dart';
 import '../core/utils/ocr_service.dart';
 import '../data/repositories/gemini_repository.dart';
 import 'gemini_client.dart';
+import 'gemini_models.dart';
 
 class GeminiService {
   static const String _cityRules =
@@ -215,22 +216,32 @@ class GeminiService {
     };
   }
 
-  /// The generation number in a model name (3 for gemini-3.8-flash), or null
-  /// for names without one, such as gemini-helium.
-  static int? _generation(String model) =>
-      int.tryParse(RegExp(r'^gemini-(\d+)').firstMatch(model.toLowerCase())?.group(1) ?? '');
-
-  /// How hard the model thinks before answering. Helium and the Gemini 4
-  /// models default to "high", which is slow for reading a bill, so they are
-  /// asked for "low" (at "medium", most of the wait was thinking). Other
-  /// models keep their own default (medium or less); models before Gemini 3
-  /// reject the setting.
-  static Map<String, Object?> thinkingConfig(String model) {
-    final isHelium = model.toLowerCase().startsWith('gemini-helium');
-    if (!isHelium && _generation(model) != 4) return const {};
-    return const {
-      'thinkingConfig': {'thinkingLevel': 'LOW'},
+  /// The thinking setting to send: [level] if the user picked one the model
+  /// accepts, otherwise the recommended level. Empty leaves it to the model.
+  static Map<String, Object?> thinkingConfig(String model, [ThinkingLevel? level]) {
+    final allowed = GeminiModels.levels(model);
+    final use = allowed.contains(level) ? level : GeminiModels.recommendedLevel(model);
+    if (use == null) return const {};
+    return {
+      'thinkingConfig': {'thinkingLevel': use.apiValue},
     };
+  }
+
+  /// Sends the request. If a model turns out not to accept the thinking level,
+  /// Google rejects it at once, so ask again with the model's own default.
+  static Future<String?> _generate(
+    GeminiClient client,
+    List<Map<String, Object?>> parts,
+    Map<String, Object?> config,
+  ) async {
+    try {
+      return await client.generate(parts, generationConfig: config);
+    } on GeminiApiException catch (e) {
+      final rejected = e.statusCode == 400 && e.message.toLowerCase().contains('thinking');
+      if (!rejected || !config.containsKey('thinkingConfig')) rethrow;
+      debugPrint('GeminiService: thinking level not accepted, using the model default');
+      return client.generate(parts, generationConfig: {...config}..remove('thinkingConfig'));
+    }
   }
 
   /// Gemini 3 and newer models are tuned for the default temperature (1.0) and
@@ -241,15 +252,16 @@ class GeminiService {
   static Map<String, Object?> generationConfig(
     String model,
     List<String> availableHeads,
-    Map<String, List<String>> availableSubHeads,
-  ) {
-    final generation = _generation(model);
+    Map<String, List<String>> availableSubHeads, [
+    ThinkingLevel? thinkingLevel,
+  ]) {
+    final generation = GeminiModels.generation(model);
     final isOld = generation != null && generation < 3;
     return {
       'candidateCount': 1,
       if (isOld) 'temperature': 0.0,
       if (isOld) 'topK': 1,
-      ...thinkingConfig(model),
+      ...thinkingConfig(model, thinkingLevel),
       'responseMimeType': 'application/json',
       'responseSchema': _buildResponseSchema(availableHeads, availableSubHeads),
     };
@@ -295,6 +307,7 @@ class GeminiService {
     required Map<String, List<String>> availableSubHeads,
     List<String>? tripLocations,
     String? modelName,
+    ThinkingLevel? thinkingLevel,
     void Function(AiScanStage stage)? onStage,
     @visibleForTesting http.Client? httpClient,
     @visibleForTesting Future<String?> Function(String path)? readText,
@@ -324,7 +337,8 @@ class GeminiService {
       }
 
       onStage?.call(AiScanStage.askingGemini);
-      final rawText = await GeminiClient(apiKey: apiKey, model: model, httpClient: httpClient).generate(
+      final rawText = await _generate(
+        GeminiClient(apiKey: apiKey, model: model, httpClient: httpClient),
         [
           GeminiClient.text(_buildImagePrompt(
             availableHeads,
@@ -335,7 +349,7 @@ class GeminiService {
           )),
           for (final bytes in images) GeminiClient.image('image/jpeg', bytes),
         ],
-        generationConfig: generationConfig(model, availableHeads, availableSubHeads),
+        generationConfig(model, availableHeads, availableSubHeads, thinkingLevel),
       );
       return _parseJsonResponse(rawText);
     } catch (e, st) {
@@ -350,6 +364,7 @@ class GeminiService {
   Future<({bool success, String message})> testConnection({
     required String apiKey,
     String? modelName,
+    ThinkingLevel? thinkingLevel,
   }) async {
     final key = apiKey.trim();
     if (key.isEmpty) {
@@ -361,8 +376,11 @@ class GeminiService {
         : GeminiRepository.defaultModel;
 
     try {
-      final text = await GeminiClient(apiKey: key, model: selectedModel)
-          .generate([GeminiClient.text('Ping')], generationConfig: thinkingConfig(selectedModel));
+      final text = await _generate(
+        GeminiClient(apiKey: key, model: selectedModel),
+        [GeminiClient.text('Ping')],
+        thinkingConfig(selectedModel, thinkingLevel),
+      );
 
       if (text != null && text.isNotEmpty) {
         return (

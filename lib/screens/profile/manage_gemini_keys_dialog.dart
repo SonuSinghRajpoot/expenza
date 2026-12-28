@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../models/gemini_key.dart';
 import '../../providers/gemini_provider.dart';
 import '../../data/repositories/gemini_repository.dart';
+import '../../services/gemini_models.dart';
 import '../../services/gemini_service.dart';
 import '../../core/theme/app_design.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -164,6 +165,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
     final result = await _geminiService.testConnection(
       apiKey: activeKey.apiKey,
       modelName: modelName.trim(),
+      thinkingLevel: ref.read(geminiThinkingProvider).value?[modelName.trim()],
     );
 
     if (mounted) {
@@ -579,8 +581,13 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
   }
 
   Widget _buildModelSelectionView(String activeModel) {
-    final presets = GeminiRepository.presetModels;
-    final isPreset = presets.contains(activeModel);
+    final listAsync = ref.watch(geminiModelListProvider);
+    final list = listAsync.value;
+    if (list == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final models = list.models;
+    final isPreset = models.any((m) => m.id == activeModel);
     final primaryColor = Theme.of(context).colorScheme.primary;
 
     return SingleChildScrollView(
@@ -588,113 +595,40 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Gap(12),
-          Text(
-            'Select Active Model',
-            style: AppTextStyles.bodyMediumOf(context).copyWith(
-              fontWeight: FontWeight.w600,
-              color: AppDesign.textSecondaryOf(context),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Model for reading bills',
+                  style: AppTextStyles.bodyMediumOf(context).copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppDesign.textSecondaryOf(context),
+                  ),
+                ),
+              ),
+              if (listAsync.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              else
+                IconButton(
+                  tooltip: 'Refresh models',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => ref.invalidate(geminiModelListProvider),
+                ),
+            ],
           ),
-          const Gap(4),
           Text(
-            'Choose or enter the Gemini model for receipt scanning.',
+            list.live
+                ? '${models.length} models from Google. Some may need a paid key; test the connection to check.'
+                : "Couldn't load the latest models from Google. Showing the saved list.",
             style: AppTextStyles.bodySmallOf(context).copyWith(
               color: AppDesign.textTertiaryOf(context),
             ),
           ),
           const Gap(12),
-
-          // Presets list
-          ...presets.map((preset) {
-            final isSelected = activeModel == preset && !_isCustomModelSelected;
-            return Card(
-              elevation: 0,
-              color: isSelected
-                  ? primaryColor.withValues(alpha: 0.08)
-                  : AppDesign.surfaceElevatedOf(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  AppDesign.buttonBorderRadius,
-                ),
-                side: BorderSide(
-                  color: isSelected
-                      ? primaryColor
-                      : AppDesign.borderOf(context),
-                  width: isSelected ? 1.5 : 1.0,
-                ),
-              ),
-              margin: const EdgeInsets.only(bottom: 6),
-              child: InkWell(
-                onTap: () => _selectModel(preset),
-                borderRadius: BorderRadius.circular(
-                  AppDesign.buttonBorderRadius,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isSelected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        color: isSelected
-                            ? primaryColor
-                            : AppDesign.textTertiaryOf(context),
-                        size: 20,
-                      ),
-                      const Gap(12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              preset,
-                              style: AppTextStyles.bodyMediumOf(context).copyWith(
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? primaryColor
-                                    : AppDesign.textPrimaryOf(context),
-                              ),
-                            ),
-                            Text(
-                              _getModelDescription(preset),
-                              style: AppTextStyles.captionOf(context).copyWith(
-                                color: AppDesign.textTertiaryOf(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (preset == GeminiRepository.defaultModel)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppDesign.success.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'DEFAULT',
-                            style: AppTextStyles.captionOf(context).copyWith(
-                              color: AppDesign.success,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
+          for (final m in models) _modelCard(m, activeModel == m.id && !_isCustomModelSelected),
 
           // Custom Model Option
           Card(
@@ -820,6 +754,7 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
                         ),
                       ],
                     ),
+                    if (!isPreset && !_isCustomModelSelected) _thinkingPicker(activeModel),
                   ],
                 ],
               ),
@@ -902,16 +837,122 @@ class _ManageGeminiKeysDialogState extends ConsumerState<ManageGeminiKeysDialog>
     );
   }
 
-  String _getModelDescription(String model) {
-    switch (model) {
+  Widget _modelCard(GeminiModelInfo model, bool isSelected) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final description = _getModelDescription(model);
+    return Card(
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      color: isSelected ? primary.withValues(alpha: 0.08) : AppDesign.surfaceElevatedOf(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDesign.buttonBorderRadius),
+        side: BorderSide(
+          color: isSelected ? primary : AppDesign.borderOf(context),
+          width: isSelected ? 1.5 : 1.0,
+        ),
+      ),
+      margin: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        onTap: isSelected ? null : () => _selectModel(model.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                    color: isSelected ? primary : AppDesign.textTertiaryOf(context),
+                    size: 20,
+                  ),
+                  const Gap(12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          model.name,
+                          style: AppTextStyles.bodyMediumOf(context).copyWith(
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected ? primary : AppDesign.textPrimaryOf(context),
+                          ),
+                        ),
+                        Text(
+                          description.isEmpty ? model.id : '${model.id}\n$description',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.captionOf(context).copyWith(
+                            color: AppDesign.textTertiaryOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (isSelected) _thinkingPicker(model.id, thinks: model.thinks),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The thinking levels of the selected model; nothing if it has none.
+  Widget _thinkingPicker(String model, {bool? thinks}) {
+    final levels = GeminiModels.levels(model, thinks: thinks);
+    if (levels.isEmpty) return const SizedBox.shrink();
+    final recommended = GeminiModels.recommendedLevel(model);
+    final picked = ref.watch(geminiThinkingProvider).value?[model];
+    final current = levels.contains(picked) ? picked : recommended;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Thinking level',
+            style: AppTextStyles.bodySmallOf(context).copyWith(fontWeight: FontWeight.w600),
+          ),
+          const Gap(4),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final level in levels)
+                ChoiceChip(
+                  label: Text(level == recommended ? '${level.label} (recommended)' : level.label),
+                  selected: level == current,
+                  onSelected: (_) {
+                    setState(() => _modelTestResult = null);
+                    ref.read(geminiThinkingProvider.notifier).setLevel(model, level);
+                  },
+                ),
+            ],
+          ),
+          const Gap(2),
+          Text(
+            current == null
+                ? "Not set: the model uses its own level. Lower is usually faster."
+                : 'Lower is usually faster. Higher can help with complicated bills.',
+            style: AppTextStyles.captionOf(context).copyWith(color: AppDesign.textTertiaryOf(context)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Our own words for the models we suggest, Google's for the rest.
+  String _getModelDescription(GeminiModelInfo model) {
+    switch (model.id) {
       case 'gemini-3.8-flash':
         return 'Fast and accurate for receipts and invoices';
       case 'gemini-3.5-flash-lite':
         return 'Fastest and lowest cost; good for clear, simple bills';
       case 'gemini-helium':
-        return 'Recommended: newest model, fast and accurate for all bills';
+        return 'Recommended: fast and accurate for all bills';
       default:
-        return 'Custom Gemini model';
+        return model.description;
     }
   }
 
