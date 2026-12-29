@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:field_expense_manager/services/gemini_client.dart';
 import 'package:field_expense_manager/services/gemini_models.dart';
 import 'package:field_expense_manager/services/gemini_service.dart';
 
@@ -68,9 +70,48 @@ void main() {
     expect(requests.single['generationConfig']['thinkingConfig'], {'thinkingLevel': 'LOW'});
   });
 
-  test('a failed request is not repeated', () async {
-    expect(await analyze([page('a.jpg', 200)], status: 429), isNull);
+  Matcher scanError(String text) =>
+      throwsA(isA<GeminiScanException>().having((e) => e.message, 'message', contains(text)));
+
+  test('the free limit is explained and not retried', () async {
+    await expectLater(analyze([page('a.jpg', 200)], status: 429), scanError('usage limit'));
     expect(requests, hasLength(1));
+  });
+
+  test('a dropped connection is tried once more, then explained', () async {
+    var calls = 0;
+    Future<Map<String, dynamic>?> scan(int failures) {
+      calls = 0;
+      return GeminiService().analyzeBill(
+        apiKey: 'k',
+        imagePaths: [page('a.jpg', 200)],
+        availableHeads: _heads,
+        availableSubHeads: _subHeads,
+        readText: (_) async => null,
+        httpClient: MockClient((_) async {
+          if (++calls <= failures) throw http.ClientException('Connection closed');
+          return http.Response(
+            jsonEncode({'candidates': [{'content': {'parts': [{'text': '{"head":"Food"}'}]}}]}),
+            200,
+          );
+        }),
+      );
+    }
+
+    expect(await scan(1), {'head': 'Food'});
+    expect(calls, 2);
+    await expectLater(scan(5), scanError('internet connection'));
+    expect(calls, 2);
+  });
+
+  test('each failure gets its own message', () {
+    String msg(int code, [String text = '']) =>
+        GeminiService.scanErrorMessage(GeminiApiException(code, '', text));
+    expect(msg(400, 'API key not valid.'), contains('API key'));
+    expect(msg(403), contains('not allowed'));
+    expect(msg(404), contains('not available'));
+    expect(msg(503), contains('busy'));
+    expect(GeminiService.scanErrorMessage(TimeoutException('x')), contains('too long'));
   });
 
   test('pages keep their order and are shrunk; no phone text for several pages', () async {

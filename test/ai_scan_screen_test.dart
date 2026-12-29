@@ -99,6 +99,22 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
+  testWidgets('a failed scan shows the real reason', (tester) async {
+    await _pump(
+      tester,
+      AiScanScreen(
+        tripId: 1,
+        paths: const ['bill.jpg'],
+        prepareForTest: () async => ['/bills/a.jpg'],
+        analyzeForTest: (_) async => throw GeminiScanException("You've reached Gemini's usage limit."),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("You've reached Gemini's usage limit."), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Fill in manually'), findsOneWidget);
+  });
+
   testWidgets('cancelling at the PDF limit closes the screen', (tester) async {
     await _pump(
       tester,

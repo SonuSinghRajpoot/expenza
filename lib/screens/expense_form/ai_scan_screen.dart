@@ -239,7 +239,7 @@ class _AiScanScreenState extends ConsumerState<AiScanScreen> {
       _slowTimer?.cancel();
       if (!mounted || run != _run) return;
       final step = _steps.firstWhereOrNull((s) => s.state == _StepState.active) ?? _gemini;
-      _fail(step, ErrorHandler.getUserFriendlyMessage(e));
+      _fail(step, e is GeminiScanException ? e.message : ErrorHandler.getUserFriendlyMessage(e));
     }
   }
 

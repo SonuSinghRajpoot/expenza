@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -235,7 +237,15 @@ class GeminiService {
     Map<String, Object?> config,
   ) async {
     try {
-      return await client.generate(parts, generationConfig: config);
+      try {
+        return await client.generate(parts, generationConfig: config);
+      } catch (e) {
+        // A brief connection drop: try once more.
+        if (!_isConnectionError(e)) rethrow;
+        debugPrint('GeminiService: connection problem, trying once more');
+        await Future.delayed(const Duration(seconds: 1));
+        return await client.generate(parts, generationConfig: config);
+      }
     } on GeminiApiException catch (e) {
       final rejected = e.statusCode == 400 && e.message.toLowerCase().contains('thinking');
       if (!rejected || !config.containsKey('thinkingConfig')) rethrow;
@@ -298,8 +308,37 @@ class GeminiService {
     }
   }
 
+  /// Why a scan failed, in words the user can act on.
+  static String scanErrorMessage(Object e) {
+    if (e is GeminiApiException) {
+      final message = e.message.toLowerCase();
+      if (e.statusCode == 429) {
+        return "You've reached Gemini's usage limit. Wait a little and try again, or pick another model in Settings › Gemini.";
+      }
+      if (e.statusCode == 401 || message.contains('api key')) {
+        return 'Gemini did not accept your API key. Check it in Settings › Gemini.';
+      }
+      if (e.statusCode == 403) {
+        return 'Your API key is not allowed to use this model. Pick another in Settings › Gemini.';
+      }
+      if (e.statusCode == 404) {
+        return 'This Gemini model is not available. Pick another in Settings › Gemini.';
+      }
+      if (e.statusCode >= 500) return 'Gemini is busy or down right now. Try again in a minute.';
+      return "Gemini couldn't process this request. Try again, or pick another model in Settings › Gemini.";
+    }
+    if (e is TimeoutException) return 'Gemini took too long to answer. Check your internet connection and try again.';
+    if (_isConnectionError(e)) return "Couldn't reach Gemini. Check your internet connection and try again.";
+    return "The bill couldn't be prepared for scanning. Try again, or use another photo.";
+  }
+
+  static bool _isConnectionError(Object e) => e is http.ClientException || e is SocketException;
+
   /// Reads a bill with one Gemini request: the page images (up to 6), plus the
   /// text read on the phone for a single photo.
+  ///
+  /// Returns null if Gemini answered without anything usable, and throws
+  /// [GeminiScanException] with the reason if it could not be asked.
   Future<Map<String, dynamic>?> analyzeBill({
     required String apiKey,
     required List<String> imagePaths,
@@ -352,10 +391,9 @@ class GeminiService {
         generationConfig(model, availableHeads, availableSubHeads, thinkingLevel),
       );
       return _parseJsonResponse(rawText);
-    } catch (e, st) {
+    } catch (e) {
       debugPrint('GeminiService.analyzeBill error: $e');
-      debugPrint('GeminiService stack: $st');
-      return null;
+      throw GeminiScanException(scanErrorMessage(e));
     }
   }
 
@@ -432,6 +470,16 @@ class GeminiService {
       );
     }
   }
+}
+
+/// A bill could not be sent to or read by Gemini. [message] is for the user.
+class GeminiScanException implements Exception {
+  GeminiScanException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// What [GeminiService.analyzeBill] is doing, for progress on screen.
